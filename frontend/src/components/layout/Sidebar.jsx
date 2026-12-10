@@ -128,7 +128,7 @@ const menuItems = [
 export default function Sidebar({ userRole, isOpen, onClose }) {
     const { data: settingsRes } = useCompanySettings();
     const companySettings = settingsRes?.data || {};
-    const companyName = companySettings.companyName || 'New Gunasinghe Hardware';
+    const companyName = companySettings.companyName || 'JSS Studio';
     const logoUrl = companySettings.logoUrl || defaultLogo;
 
     const sidebarRef = useRef(null);

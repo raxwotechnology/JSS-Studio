@@ -4,7 +4,6 @@ import Invoice from '../models/Invoice.js';
 import Customer from '../models/Customer.js';
 import SalesOrder from '../models/SalesOrder.js';
 import CompanySettings from '../models/CompanySettings.js';
-import { sendInvoiceSms } from '../services/smsService.js';
 
 /**
  * Helper: recalculate customer credit balance
@@ -458,7 +457,7 @@ export const getInvoicePrintJson = asyncHandler(async (req, res) => {
     }
 
     const settings = (await CompanySettings.findOne()) || {
-        companyName: 'New Gunasinghe Hardware',
+        companyName: 'JSS Studio',
         address: 'Colombo, Sri Lanka',
         phone: '+94 11 XXX XXXX',
         receiptFooterMessage: 'THANK YOU FOR YOUR BUSINESS!\nPLEASE VISIT AGAIN.'
@@ -652,41 +651,6 @@ export const getPublicInvoiceReceipt = asyncHandler(async (req, res) => {
     };
 
     res.json({ success: true, data: publicBill });
-});
-
-/**
- * POST /api/invoices/:id/send-sms (Protected endpoint to send or resend bill SMS)
- */
-export const sendInvoiceSmsHandler = asyncHandler(async (req, res) => {
-    const invoice = await Invoice.findById(req.params.id);
-    if (!invoice) {
-        res.status(404);
-        throw new Error('Invoice not found');
-    }
-
-    const { phone, contactName, frontendBaseUrl } = req.body || {};
-    const result = await sendInvoiceSms({
-        invoice,
-        phone,
-        contactName,
-        frontendBaseUrl,
-        req,
-    });
-
-    if (!result.success) {
-        res.status(400);
-        throw new Error(result.message || 'Failed to send SMS');
-    }
-
-    res.json({
-        success: true,
-        message: result.message,
-        data: {
-            recipient: result.recipient,
-            billUrl: result.billUrl,
-            gateway: result.data,
-        },
-    });
 });
 
 // Exported for use by payments module

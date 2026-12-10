@@ -196,19 +196,21 @@ export const seedDefaults = async () => {
         const existingSettings = await CompanySettings.findOne();
         if (!existingSettings) {
             await CompanySettings.create({
-                companyName: 'New Gunasinghe Hardware',
-                email: 'gunasinghehardware@gmail.com',
+                companyName: 'JSS Studio',
+                email: 'jssstudio@gmail.com',
                 tagline: 'HARDWARE & WHOLESALE MANAGEMENT',
                 receiptFooterMessage: 'THANK YOU FOR YOUR BUSINESS!\nPLEASE VISIT AGAIN.',
             });
-            console.log('✓ Seeded default Company Settings (New Gunasinghe Hardware)');
-        } else if (!existingSettings.companyName || existingSettings.companyName === 'YOUR COMPANY NAME' || existingSettings.companyName === 'RC Traders' || existingSettings.companyName === 'Asipbook') {
-            existingSettings.companyName = 'New Gunasinghe Hardware';
-            existingSettings.email = 'gunasinghehardware@gmail.com';
+            console.log('✓ Seeded default Company Settings (JSS Studio)');
+        } else if (!existingSettings.companyName || existingSettings.companyName === 'YOUR COMPANY NAME' || existingSettings.companyName === 'RC Traders' || existingSettings.companyName === 'Asipbook' || existingSettings.companyName === 'New Gunasinghe Hardware') {
+            existingSettings.companyName = 'JSS Studio';
+            if (!existingSettings.email || existingSettings.email === 'gunasinghehardware@gmail.com') {
+                existingSettings.email = 'jssstudio@gmail.com';
+            }
             await existingSettings.save();
-            console.log('✓ Updated Company Settings name to New Gunasinghe Hardware');
+            console.log('✓ Updated Company Settings name to JSS Studio');
         } else if (!existingSettings.email) {
-            existingSettings.email = 'gunasinghehardware@gmail.com';
+            existingSettings.email = 'jssstudio@gmail.com';
             await existingSettings.save();
         }
 

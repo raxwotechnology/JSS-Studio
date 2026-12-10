@@ -44,9 +44,6 @@ export const createSalesOrderSchema = z.object({
     chequeNumber: z.string().optional(),
     chequeDate: z.string().optional(),
     bankAccountId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
-    receiptDelivery: z.enum(['print', 'sms', 'both']).optional(),
-    smsPhone: z.string().optional(),
-    frontendBaseUrl: z.string().optional(),
 });
 
 export const updateSalesOrderSchema = createSalesOrderSchema.partial();

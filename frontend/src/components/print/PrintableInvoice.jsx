@@ -23,11 +23,11 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
 
     const s = settingsRes?.data || {};
     const companyInfo = propCompanyInfo?.name ? propCompanyInfo : {
-        name: s.companyName || 'New Gunasinghe Hardware',
+        name: s.companyName || 'JSS Studio',
         address: s.address || 'YOUR STREET, CITY',
         phone: s.phone || '+94 11 XXX XXXX',
         taxNumber: s.taxRegistrationNumber,
-        email: s.email || 'gunasinghehardware@gmail.com',
+        email: s.email || 'jssstudio@gmail.com',
         website: s.website,
         logo: propCompanyInfo?.logo || s.logoUrl || defaultLogo
     };
@@ -56,7 +56,7 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
                     {companyInfo?.logo && (
                         <img src={companyInfo.logo} alt="Logo" className="h-24 max-w-[280px] object-contain mb-3" />
                     )}
-                    <h1 className="text-2xl font-bold">{companyInfo?.name || 'New Gunasinghe Hardware'}</h1>
+                    <h1 className="text-2xl font-bold">{companyInfo?.name || 'JSS Studio'}</h1>
                     {companyInfo?.address && <p className="text-sm">{companyInfo.address}</p>}
                     {companyInfo?.taxNumber && <p className="text-sm">Tax No: {companyInfo.taxNumber}</p>}
                     <p className="text-sm">

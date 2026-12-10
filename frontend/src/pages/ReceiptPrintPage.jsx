@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Printer, ArrowLeft, FileText, MessageSquare, Send, X } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { Printer, ArrowLeft, FileText } from 'lucide-react';
 import { invoicesApi } from '../features/invoices/invoicesApi';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { getBluetoothPrintUrl } from '../utils/printHelpers';
@@ -19,9 +18,6 @@ const fmtDate = (d) => d ? new Date(d).toLocaleString('en-LK', {
 export default function ReceiptPrintPage() {
     const { id } = useParams();
     const navigate = useNavigate();
-    const [showSmsBox, setShowSmsBox] = useState(false);
-    const [smsPhone, setSmsPhone] = useState('');
-    const [isSendingSms, setIsSendingSms] = useState(false);
 
     const { data: invoiceRes, isLoading } = useQuery({
         queryKey: ['invoice', id],
@@ -33,10 +29,10 @@ export default function ReceiptPrintPage() {
     const invoice = invoiceRes?.data;
     const s = settingsRes?.data || {};
     const company = {
-        name: s.companyName || 'New Gunasinghe Hardware',
+        name: s.companyName || 'JSS Studio',
         address: s.address || '',
         phone: s.phone || '',
-        email: s.email || 'gunasinghehardware@gmail.com',
+        email: s.email || 'jssstudio@gmail.com',
         taxNumber: s.taxRegistrationNumber || '',
         footer: s.receiptFooterMessage || 'THANK YOU FOR YOUR BUSINESS!\nPLEASE VISIT AGAIN.',
         logo: s.logoUrl || defaultLogo,
@@ -45,36 +41,11 @@ export default function ReceiptPrintPage() {
     // Auto-print when invoice data is ready
     useEffect(() => {
         if (!invoice) return;
-        if (invoice.customerSnapshot?.phone && !smsPhone) {
-            setSmsPhone(invoice.customerSnapshot.phone);
-        }
         const timer = setTimeout(() => {
             window.print();
         }, 600);
         return () => clearTimeout(timer);
     }, [invoice]);
-
-    const handleSendSms = async (e) => {
-        e.preventDefault();
-        if (!smsPhone.trim()) {
-            toast.error('Please enter a mobile number');
-            return;
-        }
-        setIsSendingSms(true);
-        try {
-            const res = await invoicesApi.sendSms(invoice._id, {
-                phone: smsPhone.trim(),
-                contactName: invoice.customerSnapshot?.name || 'Customer',
-                frontendBaseUrl: window.location.origin,
-            });
-            toast.success(`SMS bill sent to ${res.data?.recipient || smsPhone.trim()}`);
-            setShowSmsBox(false);
-        } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to send SMS');
-        } finally {
-            setIsSendingSms(false);
-        }
-    };
 
     if (isLoading || !invoice) {
         return (
@@ -124,13 +95,6 @@ export default function ReceiptPrintPage() {
                 </div>
                 <div className="flex gap-2">
                     <button
-                        type="button"
-                        onClick={() => setShowSmsBox((v) => !v)}
-                        className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700 active:scale-95 transition shadow"
-                    >
-                        <MessageSquare size={16} /> Send SMS
-                    </button>
-                    <button
                         onClick={() => {
                             const url = getBluetoothPrintUrl(invoice._id);
                             window.location.href = url;
@@ -148,33 +112,6 @@ export default function ReceiptPrintPage() {
                 </div>
             </div>
 
-            {showSmsBox && (
-                <div className="no-print fixed top-16 right-4 z-50 bg-white border border-gray-200 rounded-xl shadow-xl p-4 w-80">
-                    <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold uppercase tracking-wider text-gray-600">Send Bill & Link via SMS</span>
-                        <button type="button" onClick={() => setShowSmsBox(false)} className="text-gray-400 hover:text-gray-600">
-                            <X size={14} />
-                        </button>
-                    </div>
-                    <form onSubmit={handleSendSms} className="flex gap-2">
-                        <input
-                            type="tel"
-                            placeholder="07X XXX XXXX"
-                            value={smsPhone}
-                            onChange={(e) => setSmsPhone(e.target.value)}
-                            className="flex-1 px-3 py-2 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-purple-500"
-                        />
-                        <button
-                            type="submit"
-                            disabled={isSendingSms}
-                            className="px-3 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg flex items-center gap-1"
-                        >
-                            <Send size={13} /> {isSendingSms ? '...' : 'Send'}
-                        </button>
-                    </form>
-                </div>
-            )}
-
             {/* Receipt content - centered on screen, full-width when printing */}
             <div className="no-print pt-16 pb-8 flex justify-center">
                 {/* Screen preview wrapper */}
@@ -189,7 +126,7 @@ export default function ReceiptPrintPage() {
                         </div>
                     )}
                     <div style={{ fontSize: '17px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '1px' }}>{company.name}</div>
-                    <div style={{ fontSize: '11px', marginTop: '2px' }}>{company.address || 'New Gunasinghe Hardware, Poramadulla, Rikillagaskada'}</div>
+                    <div style={{ fontSize: '11px', marginTop: '2px' }}>{company.address || 'JSS Studio'}</div>
                     <div style={{ fontSize: '11px' }}>TEL: {company.phone || '0772146819'}</div>
                     {company.email && <div style={{ fontSize: '11px' }}>{company.email}</div>}
                     {company.taxNumber && <div style={{ fontSize: '11px', fontWeight: '700', marginTop: '3px' }}>VAT NO: {company.taxNumber}</div>}

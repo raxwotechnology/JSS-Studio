@@ -17,21 +17,3 @@ export const useUpdateCompanySettings = () => {
         },
     });
 };
-
-export const useSmsSettings = (enabled = true) => {
-    return useQuery({
-        queryKey: ['sms-settings'],
-        queryFn: settingsApi.getSmsSettings,
-        enabled,
-    });
-};
-
-export const useUpdateSmsSettings = () => {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: settingsApi.updateSmsSettings,
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: ['sms-settings'] });
-        },
-    });
-};

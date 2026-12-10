@@ -49,9 +49,21 @@ import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 // Load environment variables
 dotenv.config();
 
-connectDB().then(() => seedDefaults());
+let initPromise = null;
+const ensureDBConnected = async () => {
+    if (!initPromise) {
+        initPromise = connectDB()
+            .then(() => seedDefaults())
+            .catch((err) => {
+                initPromise = null;
+                throw err;
+            });
+    }
+    return initPromise;
+};
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Security & parsing middleware
 app.use(helmet({
@@ -87,10 +99,20 @@ const authLimiter = rateLimit({
 app.get('/', (req, res) => {
     res.json({
         success: true,
-        message: 'New Gunasinghe Hardware ERP Backend API is running',
+        message: 'JSS Studio ERP Backend API is running',
         health: '/api/health',
         timestamp: new Date().toISOString(),
     });
+});
+
+// Ensure DB is connected before handling API requests (important for Vercel serverless)
+app.use('/api', async (req, res, next) => {
+    try {
+        await ensureDBConnected();
+        next();
+    } catch (error) {
+        next(error);
+    }
 });
 
 // API Routes
@@ -145,6 +167,12 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-    console.log(`✓ Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
-});
+if (!process.env.VERCEL) {
+    ensureDBConnected().then(() => {
+        app.listen(PORT, () => {
+            console.log(`✓ Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
+        });
+    });
+}
+
+export default app;

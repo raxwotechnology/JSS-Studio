@@ -8,7 +8,6 @@ import {
 } from '../services/stockService.js';
 import StockItem from '../models/StockItem.js';
 import { generateInvoiceFromOrders, updateCustomerBalance } from './invoiceController.js';
-import { sendInvoiceSms } from '../services/smsService.js';
 import { runTransaction } from '../utils/runTransaction.js';
 
 /**
@@ -17,7 +16,6 @@ import { runTransaction } from '../utils/runTransaction.js';
 export const createSalesOrder = asyncHandler(async (req, res) => {
     const {
         customerId, items, shippingAddressLabel, creditOverride, creditOverrideReason,
-        receiptDelivery, smsPhone, frontendBaseUrl,
         ...rest
     } = req.body;
 
@@ -290,23 +288,10 @@ export const createSalesOrder = asyncHandler(async (req, res) => {
         .populate('salesRepId', 'firstName lastName')
         .populate('items.productId', 'name productCode');
 
-    let smsResult;
-    if (order.source === 'pos' && invoice && ['sms', 'both'].includes(receiptDelivery)) {
-        const targetPhone = (smsPhone && smsPhone.trim()) || customer.primaryContact?.phone;
-        smsResult = await sendInvoiceSms({
-            invoice,
-            phone: targetPhone,
-            contactName: customer.displayName,
-            frontendBaseUrl,
-            req,
-        });
-    }
-
     res.status(201).json({ 
         success: true, 
         data: populated, 
         invoiceId: invoice ? (invoice._id || invoice.id) : undefined,
-        smsResult,
     });
 });
 

@@ -10,7 +10,7 @@ export default function PriceCheckerPage() {
     const { logout, user } = useAuthStore();
     const { data: settingsRes } = useCompanySettings();
     const companySettings = settingsRes?.data || {};
-    const companyName = companySettings.companyName || 'New Gunasinghe Hardware';
+    const companyName = companySettings.companyName || 'JSS Studio';
     const logoUrl = companySettings.logoUrl || defaultLogo;
     const [search, setSearch] = useState('');
     const [selectedProduct, setSelectedProduct] = useState(null);
@@ -210,7 +210,7 @@ export default function PriceCheckerPage() {
             </main>
 
             <footer className="p-8 text-center mt-auto">
-                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest opacity-40">New Gunasinghe Hardware ERP</p>
+                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest opacity-40">JSS Studio ERP</p>
             </footer>
         </div>
     );

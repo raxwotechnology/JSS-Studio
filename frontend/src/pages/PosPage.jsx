@@ -4,8 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
     Search, Plus, Minus, Trash2, ShoppingCart, Save, X,
     Package, AlertCircle, UserPlus, PackagePlus, CreditCard,
-    CheckCircle, ArrowLeft, LayoutGrid, Landmark, Banknote, FileText,
-    Printer, MessageSquare, Phone
+    CheckCircle, ArrowLeft, LayoutGrid, Landmark, Banknote, FileText
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -72,14 +71,6 @@ export default function PosPage() {
     const [posBankName, setPosBankName] = useState('');
     const [posChequeNumber, setPosChequeNumber] = useState('');
     const [posChequeDate, setPosChequeDate] = useState(new Date().toISOString().split('T')[0]);
-    const [receiptDelivery, setReceiptDelivery] = useState('print'); // 'print' | 'sms' | 'both'
-    const [checkoutSmsPhone, setCheckoutSmsPhone] = useState('');
-
-    const isValidSmsPhone = (raw) => {
-        if (!raw) return false;
-        const cleaned = String(raw).trim().replace(/[\s\-().]/g, '');
-        return /^(\+94\d{9}|0094\d{9}|94\d{9}|0\d{9}|7\d{8}|\+\d{10,15})$/.test(cleaned);
-    };
 
     // Direct Printing
     const [recentInvoice, setRecentInvoice] = useState(null);
@@ -321,7 +312,7 @@ export default function PosPage() {
 
     const handleCheckout = async (saveAsDraft = false, paymentInfo = null) => {
         let finalCustomerId = customerId;
-        const enteredPhone = (paymentInfo?.smsPhone || customerPhone || '').trim();
+        const enteredPhone = customerPhone.trim();
 
         // When opening Checkout Modal, validate prerequisites before auto-creating a customer
         if (!saveAsDraft && paymentInfo === null) {
@@ -331,8 +322,6 @@ export default function PosPage() {
 
             setCalculatorCashReceived(totals.grandTotal.toString());
             setCalculatorChangeReturned(0);
-            const defaultPhone = (customerPhone || selectedCustomer?.primaryContact?.phone || '').trim();
-            setCheckoutSmsPhone(defaultPhone);
             setIsCalculatorModalOpen(true);
             return;
         }
@@ -380,7 +369,6 @@ export default function PosPage() {
         const isCash = !paymentInfo || paymentInfo.method === 'cash';
         const cashAmt = isCash ? (paymentInfo?.cashReceived || totals.grandTotal) : totals.grandTotal;
         const changeAmt = isCash ? (paymentInfo?.changeReturned || 0) : 0;
-        const deliveryMode = paymentInfo?.receiptDelivery || 'print';
 
         const payload = {
             customerId: finalCustomerId,
@@ -406,9 +394,6 @@ export default function PosPage() {
             chequeNumber: saveAsDraft ? undefined : paymentInfo?.chequeNumber,
             chequeDate: saveAsDraft ? undefined : paymentInfo?.chequeDate,
             bankAccountId: saveAsDraft ? undefined : paymentInfo?.bankAccountId,
-            receiptDelivery: saveAsDraft ? undefined : deliveryMode,
-            smsPhone: saveAsDraft ? undefined : (paymentInfo?.smsPhone || enteredPhone || undefined),
-            frontendBaseUrl: saveAsDraft ? undefined : window.location.origin,
         };
 
         try {
@@ -429,29 +414,20 @@ export default function PosPage() {
                     }
                 }
 
-                if (['sms', 'both'].includes(deliveryMode)) {
-                    if (result.smsResult?.success) {
-                        toast.success(`SMS bill & link sent to ${result.smsResult.recipient}`);
-                    } else if (result.smsResult && !result.smsResult.success) {
-                        toast.error(`Sale saved, but SMS failed: ${result.smsResult.message}`, { duration: 6000 });
-                    }
-                } else {
-                    toast.success('Sale complete! Invoice generated.');
-                }
+                toast.success('Sale complete! Invoice generated.');
 
                 setCart([]);
                 setCustomerId('');
                 setCustomerSearch('');
                 setCustomerPhone('');
                 setPhoneSearch('');
-                setCheckoutSmsPhone('');
                 setOrderDiscountPercent(0);
                 setOrderDiscountAmount(0);
                 setOtherChargeLabel('Other / Transport');
                 setOtherChargeAmount('');
 
-                // Navigate to receipt print page ONLY when Print or Both is chosen
-                if (fetchedInvoiceId && ['print', 'both'].includes(deliveryMode)) {
+                // Navigate to receipt print page
+                if (fetchedInvoiceId) {
                     navigate(`/receipt/${fetchedInvoiceId}`);
                 }
             }
@@ -848,7 +824,7 @@ export default function PosPage() {
                                 {(customerId || customerSearch) && (
                                     <button
                                         type="button"
-                                        onClick={() => { setCustomerId(''); setCustomerSearch(''); setCustomerPhone(''); setPhoneSearch(''); setCheckoutSmsPhone(''); }}
+                                        onClick={() => { setCustomerId(''); setCustomerSearch(''); setCustomerPhone(''); setPhoneSearch(''); }}
                                         className="absolute right-2 top-[30px] text-gray-400 hover:text-gray-600 p-0.5"
                                     >
                                         <X size={14} />
@@ -867,7 +843,6 @@ export default function PosPage() {
                                                     setCustomerSearch('');
                                                     setPhoneSearch('');
                                                     setCustomerPhone(ph);
-                                                    setCheckoutSmsPhone(ph);
                                                 }}
                                             >
                                                 <span className="font-bold text-gray-800">{c.displayName}</span>
@@ -891,7 +866,6 @@ export default function PosPage() {
                                     onChange={(e) => {
                                         const val = e.target.value;
                                         setCustomerPhone(val);
-                                        setCheckoutSmsPhone(val);
                                         if (!customerId) {
                                             setPhoneSearch(val);
                                         }
@@ -910,7 +884,6 @@ export default function PosPage() {
                                                     setCustomerSearch('');
                                                     setPhoneSearch('');
                                                     setCustomerPhone(ph);
-                                                    setCheckoutSmsPhone(ph);
                                                 }}
                                             >
                                                 <span className="font-bold text-gray-800">{c.displayName}</span>
@@ -1191,86 +1164,6 @@ export default function PosPage() {
                         </div>
                     )}
 
-                    {/* Bill Delivery Option: Print / SMS / Both */}
-                    <div className="pt-2 border-t border-gray-100 space-y-3">
-                        <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                            Bill Delivery Option
-                        </label>
-                        <div className="grid grid-cols-3 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setReceiptDelivery('print')}
-                                className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border text-xs font-semibold transition ${
-                                    receiptDelivery === 'print'
-                                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-sm ring-1 ring-indigo-600'
-                                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
-                                }`}
-                            >
-                                <Printer size={16} />
-                                <span>Print Bill</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setReceiptDelivery('sms')}
-                                className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border text-xs font-semibold transition ${
-                                    receiptDelivery === 'sms'
-                                        ? 'border-emerald-600 bg-emerald-50 text-emerald-700 shadow-sm ring-1 ring-emerald-600'
-                                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
-                                }`}
-                            >
-                                <MessageSquare size={16} />
-                                <span>Send SMS</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setReceiptDelivery('both')}
-                                className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border text-xs font-semibold transition ${
-                                    receiptDelivery === 'both'
-                                        ? 'border-purple-600 bg-purple-50 text-purple-700 shadow-sm ring-1 ring-purple-600'
-                                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
-                                }`}
-                            >
-                                <div className="flex items-center gap-1">
-                                    <Printer size={14} />
-                                    <span>+</span>
-                                    <MessageSquare size={14} />
-                                </div>
-                                <span>Print & SMS</span>
-                            </button>
-                        </div>
-
-                        {['sms', 'both'].includes(receiptDelivery) && (
-                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
-                                <label className="block text-xs font-semibold text-gray-700 flex items-center gap-1.5">
-                                    <Phone size={13} className="text-emerald-600" />
-                                    Customer Mobile Number (SMS Bill & Link) *
-                                </label>
-                                <input
-                                    type="tel"
-                                    placeholder="07X XXX XXXX or +947XXXXXXXX"
-                                    value={checkoutSmsPhone}
-                                    onChange={(e) => {
-                                        setCheckoutSmsPhone(e.target.value);
-                                        setCustomerPhone(e.target.value);
-                                    }}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500 font-medium"
-                                />
-                                {!isValidSmsPhone(checkoutSmsPhone) ? (
-                                    <p className="text-[11px] text-amber-700 font-medium flex items-center gap-1">
-                                        <AlertCircle size={12} />
-                                        Enter a valid mobile number (e.g. 0771234567) to send the bill link via SMS.
-                                    </p>
-                                ) : (
-                                    <p className="text-[11px] text-emerald-700 font-medium">
-                                        Bill summary & digital receipt link will be sent via SMSlenz.
-                                    </p>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
                     {/* Actions */}
                     <div className="flex gap-3 pt-3 border-t">
                         <Button
@@ -1288,7 +1181,6 @@ export default function PosPage() {
                                 !customerPhone.trim() ||
                                 (posPaymentMethod === 'cash' && (!calculatorCashReceived || (parseFloat(calculatorCashReceived) || 0) < totals.grandTotal)) ||
                                 (posPaymentMethod === 'cheque' && !posChequeNumber.trim()) ||
-                                (['sms', 'both'].includes(receiptDelivery) && !isValidSmsPhone(checkoutSmsPhone)) ||
                                 createOrder.isPending
                             }
                             onClick={async () => {
@@ -1302,18 +1194,10 @@ export default function PosPage() {
                                     chequeNumber: posChequeNumber || undefined,
                                     chequeDate: posChequeDate || undefined,
                                     bankAccountId: posBankAccountId || undefined,
-                                    receiptDelivery,
-                                    smsPhone: checkoutSmsPhone.trim() || undefined,
                                 });
                             }}
                         >
-                            {createOrder.isPending
-                                ? 'Processing...'
-                                : receiptDelivery === 'sms'
-                                ? 'Complete & Send SMS'
-                                : receiptDelivery === 'both'
-                                ? 'Complete, Print & SMS'
-                                : 'Complete & Print Bill'}
+                            {createOrder.isPending ? 'Processing...' : 'Complete & Print Bill'}
                         </Button>
                     </div>
                 </div>

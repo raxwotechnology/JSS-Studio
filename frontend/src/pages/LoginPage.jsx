@@ -24,7 +24,7 @@ export default function LoginPage() {
     const { data: settingsRes } = useCompanySettings();
 
     const companySettings = settingsRes?.data || {};
-    const companyName = companySettings.companyName || 'New Gunasinghe Hardware';
+    const companyName = companySettings.companyName || 'JSS Studio';
     const tagline = companySettings.tagline || 'HARDWARE & WHOLESALE MANAGEMENT';
     const subtitle = companySettings.systemSubtitle || 'Smart wholesale inventory, POS, and financial management.';
     const logoUrl = companySettings.logoUrl || defaultLogo;

@@ -22,11 +22,11 @@ const ThermalReceipt = forwardRef(({ invoice, payments = [], companyInfo: propCo
     // Use settings from DB, or fallback to props, or fallback to defaults
     const s = settingsRes?.data || {};
     const companyInfo = propCompanyInfo?.name ? propCompanyInfo : {
-        name: s.companyName || 'New Gunasinghe Hardware',
+        name: s.companyName || 'JSS Studio',
         address: s.address || 'YOUR STREET, CITY',
         phone: s.phone || '+94 11 XXX XXXX',
         taxNumber: s.taxRegistrationNumber,
-        email: s.email || 'gunasinghehardware@gmail.com',
+        email: s.email || 'jssstudio@gmail.com',
         website: s.website,
         footerMessage: s.receiptFooterMessage || 'THANK YOU FOR YOUR BUSINESS!\nPLEASE VISIT AGAIN.',
         logo: s.logoUrl || propCompanyInfo?.logo || defaultLogo

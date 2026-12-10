@@ -1,38 +1,23 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Settings, Save, Upload, Trash2, Image as ImageIcon, CheckCircle2, Eye, Building2, MessageSquare } from 'lucide-react';
+import { Settings, Save, Upload, Trash2, Image as ImageIcon, CheckCircle2, Eye, Building2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
     useCompanySettings,
     useUpdateCompanySettings,
-    useSmsSettings,
-    useUpdateSmsSettings,
 } from '../features/settings/useSettings';
-import { useAuthStore } from '../store/authStore';
 import Button from '../components/ui/Button';
 import defaultLogo from '../images/logo.jpg';
 
 export default function SettingsPage() {
-    const { user } = useAuthStore();
-    const canManageSms = ['admin', 'manager'].includes(user?.role);
     const { data: settingsRes, isLoading } = useCompanySettings();
     const updateSettings = useUpdateCompanySettings();
-    const { data: smsSettingsRes } = useSmsSettings(canManageSms);
-    const updateSmsSettings = useUpdateSmsSettings();
     const fileInputRef = useRef(null);
 
-    const [smsForm, setSmsForm] = useState({
-        smsEnabled: true,
-        smsBaseUrl: 'https://smslenz.lk/api',
-        smsUserId: '',
-        smsApiKey: '',
-        smsSenderId: '',
-    });
-
     const [formData, setFormData] = useState({
-        companyName: 'New Gunasinghe Hardware',
+        companyName: 'JSS Studio',
         address: '',
         phone: '',
-        email: 'gunasinghehardware@gmail.com',
+        email: 'jssstudio@gmail.com',
         website: '',
         taxRegistrationNumber: '',
         receiptFooterMessage: '',
@@ -47,10 +32,10 @@ export default function SettingsPage() {
         if (settingsRes?.data) {
             const s = settingsRes.data;
             setFormData({
-                companyName: s.companyName || 'New Gunasinghe Hardware',
+                companyName: s.companyName || 'JSS Studio',
                 address: s.address || '',
                 phone: s.phone || '',
-                email: s.email || 'gunasinghehardware@gmail.com',
+                email: s.email || 'jssstudio@gmail.com',
                 website: s.website || '',
                 taxRegistrationNumber: s.taxRegistrationNumber || '',
                 receiptFooterMessage: s.receiptFooterMessage || '',
@@ -61,31 +46,8 @@ export default function SettingsPage() {
         }
     }, [settingsRes]);
 
-    useEffect(() => {
-        if (smsSettingsRes?.data) {
-            const s = smsSettingsRes.data;
-            setSmsForm({
-                smsEnabled: s.smsEnabled !== false,
-                smsBaseUrl: s.smsBaseUrl || 'https://smslenz.lk/api',
-                smsUserId: s.smsUserId || '',
-                smsApiKey: s.smsApiKey || '',
-                smsSenderId: s.smsSenderId || '',
-            });
-        }
-    }, [smsSettingsRes]);
-
     const handleChange = (e) => {
         setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
-    };
-
-    const handleSmsSubmit = async (e) => {
-        e.preventDefault();
-        try {
-            await updateSmsSettings.mutateAsync(smsForm);
-            toast.success('SMSlenz settings saved successfully!');
-        } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to save SMS settings');
-        }
     };
 
     const handleFileSelect = (file) => {
@@ -283,7 +245,7 @@ export default function SettingsPage() {
                                 required
                                 value={formData.companyName}
                                 onChange={handleChange}
-                                placeholder="e.g. New Gunasinghe Hardware"
+                                placeholder="e.g. JSS Studio"
                                 className="w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
                             />
                             <p className="text-xs text-gray-400 mt-1">Shown across sidebar, top bar, bills & login header.</p>
@@ -341,7 +303,7 @@ export default function SettingsPage() {
                                 name="email"
                                 value={formData.email}
                                 onChange={handleChange}
-                                placeholder="gunasinghehardware@gmail.com"
+                                placeholder="jssstudio@gmail.com"
                                 className="w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
                             />
                         </div>
@@ -403,86 +365,6 @@ export default function SettingsPage() {
                     </div>
                 </div>
             </form>
-
-            {/* ── SMS GATEWAY (SMSLENZ) SETTINGS ── */}
-            {canManageSms && (
-            <form onSubmit={handleSmsSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-6">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <MessageSquare className="text-indigo-600 w-5 h-5" />
-                        <div>
-                            <h2 className="text-lg font-semibold text-gray-900">SMSlenz Gateway (POS Digital Bills)</h2>
-                            <p className="text-xs text-gray-500">Send instant SMS receipts with digital bill links from POS checkout.</p>
-                        </div>
-                    </div>
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={smsForm.smsEnabled}
-                            onChange={(e) => setSmsForm((prev) => ({ ...prev, smsEnabled: e.target.checked }))}
-                            className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
-                        />
-                        <span className="text-sm font-medium text-gray-700">Enable SMS</span>
-                    </label>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">User ID *</label>
-                        <input
-                            type="text"
-                            required
-                            value={smsForm.smsUserId}
-                            onChange={(e) => setSmsForm((prev) => ({ ...prev, smsUserId: e.target.value }))}
-                            placeholder="2966"
-                            className="w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Sender ID *</label>
-                        <input
-                            type="text"
-                            required
-                            value={smsForm.smsSenderId}
-                            onChange={(e) => setSmsForm((prev) => ({ ...prev, smsSenderId: e.target.value }))}
-                            placeholder="SMSlenzDEMO"
-                            className="w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">API Key *</label>
-                        <input
-                            type="password"
-                            required
-                            value={smsForm.smsApiKey}
-                            onChange={(e) => setSmsForm((prev) => ({ ...prev, smsApiKey: e.target.value }))}
-                            placeholder="SMSlenz API Key"
-                            className="w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-sm"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Base URL *</label>
-                        <input
-                            type="url"
-                            required
-                            value={smsForm.smsBaseUrl}
-                            onChange={(e) => setSmsForm((prev) => ({ ...prev, smsBaseUrl: e.target.value }))}
-                            placeholder="https://smslenz.lk/api"
-                            className="w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
-                        />
-                    </div>
-                </div>
-
-                <div className="pt-4 border-t flex justify-end">
-                    <Button type="submit" variant="primary" loading={updateSmsSettings.isPending}>
-                        <Save size={18} className="mr-2" /> Save SMS Settings
-                    </Button>
-                </div>
-            </form>
-            )}
         </div>
     );
 }

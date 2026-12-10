@@ -36,10 +36,10 @@ export default function PublicBillPage() {
     const invoice = invoiceRes?.data;
     const s = settingsRes?.data || {};
     const company = {
-        name: s.companyName || 'New Gunasinghe Hardware',
+        name: s.companyName || 'JSS Studio',
         address: s.address || '',
         phone: s.phone || '',
-        email: s.email || 'gunasinghehardware@gmail.com',
+        email: s.email || 'jssstudio@gmail.com',
         taxNumber: s.taxRegistrationNumber || '',
         footer: s.receiptFooterMessage || 'THANK YOU FOR YOUR BUSINESS!\nPLEASE VISIT AGAIN.',
         logo: s.logoUrl || defaultLogo,
@@ -136,7 +136,7 @@ export default function PublicBillPage() {
                     <div style={{ fontSize: '17px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         {company.name}
                     </div>
-                    <div style={{ fontSize: '11px', marginTop: '2px' }}>{company.address || 'New Gunasinghe Hardware, Poramadulla, Rikillagaskada'}</div>
+                    <div style={{ fontSize: '11px', marginTop: '2px' }}>{company.address || 'JSS Studio'}</div>
                     <div style={{ fontSize: '11px' }}>TEL: {company.phone || '0772146819'}</div>
                     {company.email && <div style={{ fontSize: '11px' }}>{company.email}</div>}
                     {company.taxNumber && (
