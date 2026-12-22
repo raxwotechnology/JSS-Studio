@@ -78,14 +78,13 @@ export default function CategoriesPage() {
         if (category) {
             reset({
                 name: category.name,
-                code: category.code,
                 description: category.description || '',
                 parentCategory: category.parentCategory?._id || '',
                 type: category.type,
                 isActive: category.isActive,
             });
         } else {
-            reset({ name: '', code: '', description: '', parentCategory: '', type: 'product', isActive: true });
+            reset({ name: '', description: '', parentCategory: '', type: 'product', isActive: true });
         }
         setIsFormOpen(true);
     };
@@ -114,10 +113,9 @@ export default function CategoriesPage() {
     const categories = data?.data || [];
     const parentOptions = categories
         .filter((c) => c._id !== editing?._id) // prevent self-parent
-        .map((c) => ({ value: c._id, label: `${c.name} (${c.code})` }));
+        .map((c) => ({ value: c._id, label: c.name }));
 
     const columns = [
-        { key: 'code', label: 'Code', width: '100px', render: (r) => <span className="font-mono text-xs">{r.code}</span> },
         { key: 'name', label: 'Name' },
         { key: 'parentCategory', label: 'Parent', render: (r) => r.parentCategory?.name || '—' },
         {
@@ -193,10 +191,7 @@ export default function CategoriesPage() {
             >
                 <form onSubmit={handleSubmit(onSubmit)}>
                     <div className="p-6 space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <Input disabled={isView} label="Name" required error={errors.name?.message} {...register('name')} />
-                            <Input disabled={isView} label="Code" required error={errors.code?.message} {...register('code')} />
-                        </div>
+                        <Input disabled={isView} label="Name" required error={errors.name?.message} {...register('name')} />
                         <Select disabled={isView} 
                             label="Type"
                             required

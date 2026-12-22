@@ -5,6 +5,8 @@ import {
     getProductById,
     updateProduct,
     deleteProduct,
+    bulkImportProducts,
+    bulkUpdateProducts,
 } from '../controllers/productController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 import { validate } from '../middleware/validateMiddleware.js';
@@ -13,6 +15,9 @@ import { createProductSchema, updateProductSchema } from '../validators/productV
 const router = express.Router();
 
 router.use(protect);
+
+router.post('/bulk-import', authorize('admin', 'manager'), bulkImportProducts);
+router.put('/bulk-update', authorize('admin', 'manager'), bulkUpdateProducts);
 
 router
     .route('/')

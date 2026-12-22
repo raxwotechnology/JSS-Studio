@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Eye, Plus, Landmark, CreditCard, PiggyBank, History, Edit2, Trash2 } from 'lucide-react';
+import { Eye, Plus, Landmark, CreditCard, PiggyBank, History, Edit2, Trash2, ArrowRightLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import PageHeader from '../components/ui/PageHeader';
@@ -11,6 +12,8 @@ import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
+import FundTransfersPage from './FundTransfersPage';
+import BankTransactionsModal from '../features/bankAccounts/BankTransactionsModal';
 import api from '../api/axios';
 
 const categoryIcons = {
@@ -21,9 +24,14 @@ const categoryIcons = {
 
 export default function BankAccountsPage() {
     const queryClient = useQueryClient();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = searchParams.get('tab') === 'transfers' ? 'transfers' : 'accounts';
+    const setActiveTab = (tab) => setSearchParams(tab === 'transfers' ? { tab: 'transfers' } : {});
+
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [isView, setIsView] = useState(false);
+    const [selectedAccountForTxns, setSelectedAccountForTxns] = useState(null);
     const [formData, setFormData] = useState({
         accountName: '', accountNumber: '', bankName: '', branchName: '', category: 'received', currentBalance: 0
     });
@@ -119,12 +127,19 @@ export default function BankAccountsPage() {
         { key: 'accountNumber', label: 'Account Number', render: (r) => <span className="font-mono text-gray-600">{r.accountNumber}</span> },
         { key: 'balance', label: 'Balance', render: (r) => <span className="font-bold text-gray-900">{fmt(r.currentBalance)}</span> },
         { key: 'status', label: 'Status', render: (r) => <Badge variant={r.isActive ? 'success' : 'default'}>{r.isActive ? 'Active' : 'Inactive'}</Badge> },
-        { key: 'actions', label: 'Actions', width: '120px', render: (r) => (
+        { key: 'actions', label: 'Actions', width: '150px', render: (r) => (
             <div className="flex gap-1 justify-end">
-                <button onClick={() => openView(r)} className="p-1.5 hover:bg-gray-100 text-gray-500 rounded-lg transition-colors" title="View"><Eye size={16} /></button>
-                <button onClick={() => openEdit(r)} className="p-1.5 hover:bg-primary-50 text-primary-600 rounded-lg transition-colors" title="Edit"><Edit2 size={16} /></button>
+                <button
+                    onClick={(e) => { e.stopPropagation(); setSelectedAccountForTxns(r); }}
+                    className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors"
+                    title="View Transactions"
+                >
+                    <History size={16} />
+                </button>
+                <button onClick={(e) => { e.stopPropagation(); openView(r); }} className="p-1.5 hover:bg-gray-100 text-gray-500 rounded-lg transition-colors" title="View Account"><Eye size={16} /></button>
+                <button onClick={(e) => { e.stopPropagation(); openEdit(r); }} className="p-1.5 hover:bg-primary-50 text-primary-600 rounded-lg transition-colors" title="Edit"><Edit2 size={16} /></button>
                 <button 
-                    onClick={() => { if(window.confirm(`Delete ${r.accountName}?`)) deleteMutation.mutate(r._id) }} 
+                    onClick={(e) => { e.stopPropagation(); if(window.confirm(`Delete ${r.accountName}?`)) deleteMutation.mutate(r._id) }} 
                     className="p-1.5 hover:bg-red-50 text-red-600 rounded-lg transition-colors"
                     title="Delete"
                     disabled={deleteMutation.isPending}
@@ -137,14 +152,47 @@ export default function BankAccountsPage() {
         <div className="space-y-6">
             <PageHeader 
                 title="Bank Accounts" 
-                description="Manage Received, Payment, and Saving bank accounts"
+                description="Manage Received, Payment, and Saving bank accounts and fund transfers"
                 icon={Landmark}
                 actions={
-                    <Button variant="primary" onClick={() => { setIsView(false); setIsModalOpen(true); }}>
-                        <Plus size={16} className="mr-1.5" /> Add Account
-                    </Button>
+                    activeTab === 'accounts' && (
+                        <Button variant="primary" onClick={() => { setIsView(false); setIsModalOpen(true); }}>
+                            <Plus size={16} className="mr-1.5" /> Add Account
+                        </Button>
+                    )
                 }
             />
+
+            {/* Sub-navigation Tabs */}
+            <div className="border-b border-gray-200 flex gap-2">
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('accounts')}
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition ${
+                        activeTab === 'accounts'
+                            ? 'border-primary-600 text-primary-600'
+                            : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300'
+                    }`}
+                >
+                    <Landmark size={16} /> Accounts
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('transfers')}
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition ${
+                        activeTab === 'transfers'
+                            ? 'border-primary-600 text-primary-600'
+                            : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300'
+                    }`}
+                >
+                    <ArrowRightLeft size={16} /> Fund Transfers
+                </button>
+            </div>
+
+            {activeTab === 'transfers' ? (
+                <FundTransfersPage embedded />
+            ) : (
+                <>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6">
                 {['received', 'payment', 'saving'].map(cat => {
@@ -178,7 +226,20 @@ export default function BankAccountsPage() {
                             <Button variant="primary" className="mt-4" onClick={() => { setIsView(false); setIsModalOpen(true); }}>Add Account</Button>
                         </div>
                     ) : (
-                        <Table columns={columns} data={accounts} />
+                        <>
+                            <div className="px-4 py-2.5 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                                <span className="flex items-center gap-1.5">
+                                    <History size={13} className="text-[#EA6A12]" />
+                                    Click any bank account row to view its transactions
+                                </span>
+                                <span>{accounts.length} account{accounts.length === 1 ? '' : 's'}</span>
+                            </div>
+                            <Table
+                                columns={columns}
+                                data={accounts}
+                                onRowClick={(acc) => setSelectedAccountForTxns(acc)}
+                            />
+                        </>
                     )}
                 </Card>
             </div>
@@ -199,7 +260,11 @@ export default function BankAccountsPage() {
                         const cfg = categoryIcons[acc.category];
                         const Icon = cfg.icon;
                         return (
-                            <Card key={acc._id} className="p-4 space-y-3 border border-gray-100 shadow-sm">
+                            <Card
+                                key={acc._id}
+                                className="p-4 space-y-3 border border-gray-100 shadow-sm cursor-pointer hover:border-primary-300 transition"
+                                onClick={() => setSelectedAccountForTxns(acc)}
+                            >
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <div className={`p-1.5 ${cfg.bg} ${cfg.color} rounded-lg`}>
@@ -225,22 +290,29 @@ export default function BankAccountsPage() {
                                         <span className="font-black text-gray-900 text-base">{fmt(acc.currentBalance)}</span>
                                     </div>
                                     <div className="flex gap-1">
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); setSelectedAccountForTxns(acc); }}
+                                            className="p-2 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors border border-blue-50"
+                                            title="Transactions"
+                                        >
+                                            <History size={16} />
+                                        </button>
                                         <button 
-                                            onClick={() => openView(acc)} 
+                                            onClick={(e) => { e.stopPropagation(); openView(acc); }} 
                                             className="p-2 hover:bg-gray-100 text-gray-500 rounded-lg transition-colors border border-gray-100"
                                             title="View"
                                         >
                                             <Eye size={16} />
                                         </button>
                                         <button 
-                                            onClick={() => openEdit(acc)} 
+                                            onClick={(e) => { e.stopPropagation(); openEdit(acc); }} 
                                             className="p-2 hover:bg-primary-50 text-primary-600 rounded-lg transition-colors border border-primary-50"
                                             title="Edit"
                                         >
                                             <Edit2 size={16} />
                                         </button>
                                         <button 
-                                            onClick={() => { if(window.confirm(`Delete ${acc.accountName}?`)) deleteMutation.mutate(acc._id) }} 
+                                            onClick={(e) => { e.stopPropagation(); if(window.confirm(`Delete ${acc.accountName}?`)) deleteMutation.mutate(acc._id) }} 
                                             className="p-2 hover:bg-red-50 text-red-600 rounded-lg transition-colors border border-red-50"
                                             title="Delete"
                                             disabled={deleteMutation.isPending}
@@ -254,6 +326,8 @@ export default function BankAccountsPage() {
                     })
                 )}
             </div>
+                </>
+            )}
 
             <Modal isOpen={isModalOpen} onClose={closeModal} title={editingId ? (isView ? 'View Bank Account' : 'Edit Bank Account') : 'Add Bank Account'} size="md">
                 <div className="p-6 space-y-4">
@@ -289,6 +363,11 @@ export default function BankAccountsPage() {
                     </div>
                 </div>
             </Modal>
+            <BankTransactionsModal
+                isOpen={!!selectedAccountForTxns}
+                onClose={() => setSelectedAccountForTxns(null)}
+                account={selectedAccountForTxns}
+            />
         </div>
     );
 }

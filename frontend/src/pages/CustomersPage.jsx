@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, Plus, Search, Edit, Trash2, Users, AlertTriangle, Ban, CheckCircle } from 'lucide-react';
+import { Eye, Plus, Search, Edit, Trash2, Users, AlertTriangle, Ban, CheckCircle, X } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -11,9 +11,11 @@ import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import CustomerFormModal from '../features/customers/CustomerFormModal';
+import CustomerViewModal from '../features/customers/CustomerViewModal';
 import {
     useCustomers, useDeleteCustomer, useToggleCreditHold,
 } from '../features/customers/useCustomers';
+import { useWarehouses } from '../features/warehouses/useWarehouses';
 import { useAuthStore } from '../store/authStore';
 
 const statusVariant = {
@@ -30,32 +32,75 @@ export default function CustomersPage() {
     const canDelete = ['admin', 'manager'].includes(user?.role);
     const canHoldCredit = ['admin', 'manager', 'accountant'].includes(user?.role);
 
-    const [filters, setFilters] = useState({
-        search: '', status: '',
-        page: 1, limit: 10,
-    });
+    const defaultFilters = {
+        search: '',
+        branchId: '',
+        status: '',
+        customerType: '',
+        paymentTermsType: '',
+        page: 1,
+        limit: 10,
+    };
+    const [filters, setFilters] = useState(defaultFilters);
     const [isFormOpen, setIsFormOpen] = useState(false);
-    const [isView, setIsView] = useState(false);
     const [editing, setEditing] = useState(null);
+    const [viewingId, setViewingId] = useState(null);
     const [deleting, setDeleting] = useState(null);
     const [togglingHold, setTogglingHold] = useState(null);
     const [holdReason, setHoldReason] = useState('');
 
-    const { data, isLoading } = useCustomers(filters);
+    const apiFilters = {
+        search: filters.search || undefined,
+        branchId: filters.branchId || undefined,
+        status: filters.status || undefined,
+        customerType: filters.customerType || undefined,
+        paymentTermsType: filters.paymentTermsType || undefined,
+        page: filters.page,
+        limit: filters.limit,
+    };
+
+    const { data, isLoading } = useCustomers(apiFilters);
+    const { data: warehousesData } = useWarehouses();
     const deleteMutation = useDeleteCustomer();
     const holdMutation = useToggleCreditHold();
+
+    const branchOptions = (warehousesData?.data || []).map((w) => ({
+        value: w._id,
+        label: w.name,
+    }));
+
+    const hasActiveFilters = Boolean(
+        filters.search ||
+        filters.branchId ||
+        filters.status ||
+        filters.customerType ||
+        filters.paymentTermsType
+    );
 
     const customers = data?.data || [];
     const total = data?.total || 0;
     const totalPages = data?.totalPages || 1;
 
     const formatMoney = (n) => new Intl.NumberFormat('en-LK').format(n || 0);
+    const formatDate = (d) =>
+        d
+            ? new Date(d).toLocaleDateString('en-LK', {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+              })
+            : null;
+    const getLastVisitDate = (r) => {
+        if (r.lastVisit !== undefined) return r.lastVisit;
+        const dates = [r.analytics?.lastOrderDate, r.analytics?.lastPaymentDate]
+            .filter(Boolean)
+            .map((d) => new Date(d))
+            .filter((d) => !Number.isNaN(d.getTime()));
+        if (dates.length === 0) return null;
+        return new Date(Math.max(...dates.map((d) => d.getTime())));
+    };
 
     const columns = [
-        {
-            key: 'customerCode', label: 'Code', width: '110px',
-            render: (r) => <span className="font-mono text-xs">{r.customerCode}</span>,
-        },
         {
             key: 'displayName', label: 'Customer',
             render: (r) => (
@@ -79,18 +124,64 @@ export default function CustomersPage() {
             key: 'contact', label: 'Contact',
             render: (r) => (
                 <div className="text-xs">
-                    {r.primaryContact?.name && <p>{r.primaryContact.name}</p>}
-                    {r.primaryContact?.phone && <p className="text-gray-500">{r.primaryContact.phone}</p>}
+                    {r.primaryContact?.name && <p className="text-gray-900">{r.primaryContact.name}</p>}
+                    {(r.primaryContact?.phone || r.primaryContact?.mobile) && (
+                        <p className="text-gray-500">{r.primaryContact.phone || r.primaryContact.mobile}</p>
+                    )}
+                    {!r.primaryContact?.name && !r.primaryContact?.phone && !r.primaryContact?.mobile && (
+                        <span className="text-gray-400">—</span>
+                    )}
                 </div>
             ),
         },
         {
-            key: 'paymentTerms', label: 'Terms',
+            key: 'email', label: 'Email',
+            render: (r) => (
+                r.primaryContact?.email
+                    ? <span className="text-xs text-gray-700 break-all">{r.primaryContact.email}</span>
+                    : <span className="text-xs text-gray-400">—</span>
+            ),
+        },
+        {
+            key: 'address', label: 'Address',
             render: (r) => {
-                const t = r.paymentTerms?.type;
-                if (t === 'credit') return <Badge variant="info">{r.paymentTerms.creditDays}d credit</Badge>;
-                if (t === 'advance') return <Badge variant="warning">Advance</Badge>;
-                return <Badge>COD</Badge>;
+                const addr = r.billingAddress;
+                const hasStreetOrCity = addr?.line1 || addr?.line2 || addr?.city || addr?.postalCode;
+                if (!hasStreetOrCity) return <span className="text-xs text-gray-400">—</span>;
+                const line = [addr.line1, addr.line2, addr.city, addr.postalCode, addr.country]
+                    .filter(Boolean)
+                    .join(', ');
+                return (
+                    <span className="text-xs text-gray-700 block max-w-[200px] leading-snug" title={line}>
+                        {line}
+                    </span>
+                );
+            },
+        },
+        {
+            key: 'branchId', label: 'Branch',
+            render: (r) => (
+                r.branchId?.name
+                    ? <Badge variant="info" size="sm">{r.branchId.name}</Badge>
+                    : <span className="text-xs text-gray-400">—</span>
+            ),
+        },
+        {
+            key: 'createdAt', label: 'Registered',
+            render: (r) => {
+                const text = formatDate(r.createdAt);
+                return text
+                    ? <span className="text-xs text-gray-700 whitespace-nowrap">{text}</span>
+                    : <span className="text-xs text-gray-400">—</span>;
+            },
+        },
+        {
+            key: 'lastVisit', label: 'Last Visit',
+            render: (r) => {
+                const text = formatDate(getLastVisitDate(r));
+                return text
+                    ? <span className="text-xs text-gray-700 whitespace-nowrap">{text}</span>
+                    : <span className="text-xs text-gray-400 whitespace-nowrap">—</span>;
             },
         },
         {
@@ -110,9 +201,16 @@ export default function CustomersPage() {
             render: (r) => <Badge variant={statusVariant[r.status]}>{r.status}</Badge>,
         },
         {
-            key: 'actions', label: 'Actions', width: '140px',
+            key: 'actions', label: 'Actions', width: '165px',
             render: (r) => (
                 <div className="flex gap-1">
+                    <button
+                        onClick={(e) => { e.stopPropagation(); setViewingId(r._id); }}
+                        className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
+                        title="View Details"
+                    >
+                        <Eye size={16} />
+                    </button>
                     {canHoldCredit && (
                         <button
                             onClick={(e) => { e.stopPropagation(); setTogglingHold(r); setHoldReason(''); }}
@@ -156,7 +254,7 @@ export default function CustomersPage() {
     };
 
     const handleClose = () => {
-        setIsFormOpen(false); setEditing(null); setIsView(false);
+        setIsFormOpen(false); setEditing(null);
     };
 
     return (
@@ -174,30 +272,75 @@ export default function CustomersPage() {
             />
 
             <Card>
-                <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3">
-                    <div className="relative flex-1 min-w-[200px]">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input
-                            type="text"
-                            placeholder="Search by name, code, or phone..."
-                            className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 text-sm"
-                            value={filters.search}
-                            onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
-                        />
+                <div className="p-4 border-b border-gray-200 space-y-3">
+                    <div className="flex flex-wrap gap-3">
+                        <div className="relative flex-1 min-w-[220px]">
+                            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                                type="text"
+                                placeholder="Search by name, company, phone, or email..."
+                                className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 text-sm"
+                                value={filters.search}
+                                onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
+                            />
+                        </div>
+                        <div className="w-44">
+                            <Select
+                                placeholder="All Branches"
+                                options={branchOptions}
+                                value={filters.branchId}
+                                onChange={(e) => setFilters((f) => ({ ...f, branchId: e.target.value, page: 1 }))}
+                            />
+                        </div>
+                        <div className="w-40">
+                            <Select
+                                placeholder="All Statuses"
+                                options={[
+                                    { value: 'active', label: 'Active' },
+                                    { value: 'prospect', label: 'Prospect' },
+                                    { value: 'on_hold', label: 'On Hold' },
+                                    { value: 'inactive', label: 'Inactive' },
+                                    { value: 'blacklisted', label: 'Blacklisted' },
+                                ]}
+                                value={filters.status}
+                                onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
+                            />
+                        </div>
                     </div>
-                    <div className="w-40">
-                        <Select disabled={isView} 
-                            placeholder="All Statuses"
-                            options={[
-                                { value: 'active', label: 'Active' },
-                                { value: 'prospect', label: 'Prospect' },
-                                { value: 'on_hold', label: 'On Hold' },
-                                { value: 'inactive', label: 'Inactive' },
-                                { value: 'blacklisted', label: 'Blacklisted' },
-                            ]}
-                            value={filters.status}
-                            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
-                        />
+
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="w-40">
+                            <Select
+                                placeholder="All Types"
+                                options={[
+                                    { value: 'individual', label: 'Individual' },
+                                    { value: 'company', label: 'Company' },
+                                ]}
+                                value={filters.customerType}
+                                onChange={(e) => setFilters((f) => ({ ...f, customerType: e.target.value, page: 1 }))}
+                            />
+                        </div>
+                        <div className="w-40">
+                            <Select
+                                placeholder="All Terms"
+                                options={[
+                                    { value: 'cod', label: 'COD' },
+                                    { value: 'advance', label: 'Advance' },
+                                    { value: 'credit', label: 'Credit' },
+                                ]}
+                                value={filters.paymentTermsType}
+                                onChange={(e) => setFilters((f) => ({ ...f, paymentTermsType: e.target.value, page: 1 }))}
+                            />
+                        </div>
+                        {hasActiveFilters && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setFilters(defaultFilters)}
+                            >
+                                <X size={14} className="mr-1" /> Clear Filters
+                            </Button>
+                        )}
                     </div>
                 </div>
 
@@ -228,6 +371,18 @@ export default function CustomersPage() {
             </Card>
 
             <CustomerFormModal isOpen={isFormOpen} onClose={handleClose} customer={editing} />
+
+            <CustomerViewModal
+                isOpen={!!viewingId}
+                onClose={() => setViewingId(null)}
+                customerId={viewingId}
+                canManage={canManage}
+                onEdit={(c) => {
+                    setViewingId(null);
+                    setEditing(c);
+                    setIsFormOpen(true);
+                }}
+            />
 
             <ConfirmDialog
                 isOpen={!!deleting}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Edit, Trash2, Search, UserCog, ShieldCheck, ShieldOff, Mail, Phone } from 'lucide-react';
+import { Plus, Edit, Trash2, Search, UserCog, ShieldCheck, ShieldOff, Shield, Mail, Phone } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -22,6 +22,7 @@ export default function UsersPage() {
 
     const [filters, setFilters] = useState({ search: '', role: '', isActive: '', page: 1, limit: 20 });
     const [isFormOpen, setIsFormOpen] = useState(false);
+    const [focusAccess, setFocusAccess] = useState(false);
     const [editing, setEditing] = useState(null);
     const [deactivating, setDeactivating] = useState(null);
 
@@ -62,11 +63,18 @@ export default function UsersPage() {
             render: (r) => {
                 const cfg = getRoleConfig(r.role);
                 return (
-                    <span
-                        className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
-                        style={{ backgroundColor: cfg.color }}>
-                        {cfg.label}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                        <span
+                            className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
+                            style={{ backgroundColor: cfg.color }}>
+                            {cfg.label}
+                        </span>
+                        {r.useCustomAccess && r.role !== 'admin' && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                <Shield size={10} /> Custom Access ({r.allowedModules?.length || 0})
+                            </span>
+                        )}
+                    </div>
                 );
             },
         },
@@ -87,11 +95,29 @@ export default function UsersPage() {
             render: (r) => new Date(r.createdAt).toLocaleDateString('en-LK'),
         },
         {
-            key: 'actions', label: 'Actions', width: '120px',
+            key: 'actions', label: 'Actions', width: '140px',
             render: (r) => (
                 <div className="flex gap-1">
+                    {r.role !== 'admin' && (
+                        <button
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setEditing(r);
+                                setFocusAccess(true);
+                                setIsFormOpen(true);
+                            }}
+                            className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded"
+                            title="Custom Access & Permissions">
+                            <Shield size={16} />
+                        </button>
+                    )}
                     <button
-                        onClick={(e) => { e.stopPropagation(); setEditing(r); setIsFormOpen(true); }}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setEditing(r);
+                            setFocusAccess(false);
+                            setIsFormOpen(true);
+                        }}
                         className="p-1.5 text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded"
                         title="Edit">
                         <Edit size={16} />
@@ -128,7 +154,7 @@ export default function UsersPage() {
                 title="Users"
                 description="Manage team members and their access levels"
                 actions={
-                    <Button variant="primary" onClick={() => { setEditing(null); setIsFormOpen(true); }}>
+                    <Button variant="primary" onClick={() => { setEditing(null); setFocusAccess(false); setIsFormOpen(true); }}>
                         <Plus size={16} className="mr-1.5" /> Add User
                     </Button>
                 }
@@ -197,8 +223,9 @@ export default function UsersPage() {
 
             <UserFormModal
                 isOpen={isFormOpen}
-                onClose={() => { setIsFormOpen(false); setEditing(null); }}
+                onClose={() => { setIsFormOpen(false); setEditing(null); setFocusAccess(false); }}
                 user={editing}
+                focusAccess={focusAccess}
             />
 
             <ConfirmDialog

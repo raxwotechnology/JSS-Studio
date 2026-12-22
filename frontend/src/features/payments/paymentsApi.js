@@ -6,4 +6,5 @@ export const paymentsApi = {
     create: async (data) => (await api.post('/payments', data)).data,
     delete: async (id) => (await api.delete(`/payments/${id}`)).data,
     recordCustomerDebtPayment: async (data) => (await api.post('/payments/customer-debt', data)).data,
+    recordSupplierDebtPayment: async (data) => (await api.post('/payments/supplier-debt', data)).data,
 };

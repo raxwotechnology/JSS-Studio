@@ -415,3 +415,181 @@ export const recordCustomerDebtPayment = asyncHandler(async (req, res) => {
         throw new Error(err.message || 'Failed to record debt payment');
     }
 });
+
+/**
+ * POST /api/payments/supplier-debt
+ * Record payment against supplier outstanding balance (supports manual or FIFO bill allocation, plus opening balance)
+ */
+export const recordSupplierDebtPayment = asyncHandler(async (req, res) => {
+    const {
+        supplierId,
+        amount,
+        method,
+        paymentDate,
+        bankAccountId,
+        transactionReference,
+        bankName,
+        chequeNumber,
+        chequeDate,
+        notes,
+        allocations: requestedAllocations,
+    } = req.body;
+
+    const numericAmount = Number(amount);
+
+    if (!supplierId) {
+        res.status(400);
+        throw new Error('supplierId is required');
+    }
+    if (!numericAmount || numericAmount <= 0) {
+        res.status(400);
+        throw new Error('Payment amount must be greater than 0');
+    }
+    if (!method) {
+        res.status(400);
+        throw new Error('Payment method is required');
+    }
+
+    let payment;
+
+    try {
+        await runTransaction(async (session) => {
+            const Supplier = (await import('../models/Supplier.js')).default;
+            const supplier = await Supplier.findById(supplierId).session(session);
+            if (!supplier) throw new Error('Supplier not found');
+
+            const unpaidBills = await Bill.find({
+                supplierId,
+                paymentStatus: { $in: ['unpaid', 'partially_paid', 'overdue'] },
+                status: { $ne: 'cancelled' },
+                deletedAt: null,
+            })
+                .sort({ billDate: 1, createdAt: 1 })
+                .session(session);
+
+            const activePayments = await Payment.find({
+                supplierId,
+                direction: 'paid',
+                status: { $nin: ['cancelled', 'bounced'] },
+                deletedAt: null,
+            })
+                .select('unallocatedAmount')
+                .session(session);
+
+            const openingBalance = +(supplier.openingBalance || 0).toFixed(2);
+            const unpaidBillsTotal = +unpaidBills.reduce((sum, b) => sum + (b.balanceDue || 0), 0).toFixed(2);
+            const existingUnallocated = +activePayments.reduce((sum, p) => sum + (p.unallocatedAmount || 0), 0).toFixed(2);
+            const totalOutstanding = +Math.max(0, openingBalance + unpaidBillsTotal - existingUnallocated).toFixed(2);
+
+            if (totalOutstanding <= 0) {
+                throw new Error('No outstanding balance found for this supplier');
+            }
+
+            if (numericAmount > +(totalOutstanding + 0.01).toFixed(2)) {
+                throw new Error(`Payment amount (${numericAmount.toFixed(2)}) exceeds total outstanding balance (${totalOutstanding.toFixed(2)})`);
+            }
+
+            const allocations = [];
+            if (Array.isArray(requestedAllocations) && requestedAllocations.length > 0) {
+                let totalReqAlloc = 0;
+                for (const alloc of requestedAllocations) {
+                    const allocAmount = Number(alloc.amount || 0);
+                    if (allocAmount <= 0) continue;
+                    const bill = await Bill.findOne({ _id: alloc.documentId, supplierId }).session(session);
+                    if (!bill) throw new Error(`Bill ${alloc.documentId} not found for this supplier`);
+                    if (allocAmount > +(bill.balanceDue + 0.01).toFixed(2)) {
+                        throw new Error(`Cannot allocate ${allocAmount} to bill ${bill.billNumber}, balance due is ${bill.balanceDue}`);
+                    }
+                    allocations.push({
+                        documentType: 'bill',
+                        documentId: bill._id,
+                        documentNumber: bill.billNumber,
+                        amount: +allocAmount.toFixed(2),
+                    });
+                    totalReqAlloc += allocAmount;
+                }
+                if (totalReqAlloc > +(numericAmount + 0.01).toFixed(2)) {
+                    throw new Error('Allocated amounts exceed payment amount');
+                }
+            } else {
+                // Automatic FIFO allocation across oldest unpaid bills; any remainder reduces opening balance
+                let remaining = numericAmount;
+                for (const bill of unpaidBills) {
+                    if (remaining <= 0) break;
+                    const allocatable = +Math.min(remaining, bill.balanceDue).toFixed(2);
+                    if (allocatable > 0) {
+                        allocations.push({
+                            documentType: 'bill',
+                            documentId: bill._id,
+                            documentNumber: bill.billNumber,
+                            amount: allocatable,
+                        });
+                        remaining = +(remaining - allocatable).toFixed(2);
+                    }
+                }
+            }
+
+            payment = new Payment({
+                direction: 'paid',
+                supplierId,
+                partyName: supplier.displayName,
+                paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
+                amount: +numericAmount.toFixed(2),
+                method,
+                allocations,
+                bankAccountId: bankAccountId || undefined,
+                transactionReference: transactionReference || undefined,
+                bankName: bankName || undefined,
+                chequeNumber: method === 'cheque' ? (chequeNumber || undefined) : undefined,
+                chequeDate: method === 'cheque' && chequeDate ? new Date(chequeDate) : undefined,
+                notes: notes || undefined,
+                receivedBy: req.user._id,
+                createdBy: req.user._id,
+            });
+
+            await payment.save({ session });
+
+            for (const alloc of allocations) {
+                const bill = await Bill.findById(alloc.documentId).session(session);
+                bill.amountPaid = +(bill.amountPaid + alloc.amount).toFixed(2);
+                bill.lastPaymentDate = payment.paymentDate;
+                await bill.save({ session });
+            }
+
+            if (bankAccountId && (method === 'bank_transfer' || method === 'card' || method === 'mobile_wallet')) {
+                const bankAcc = await BankAccount.findById(bankAccountId).session(session);
+                if (bankAcc) {
+                    bankAcc.currentBalance = +(bankAcc.currentBalance - numericAmount).toFixed(2);
+                    await bankAcc.save({ session });
+                }
+            }
+
+            if (method === 'cheque') {
+                const cheque = new Cheque({
+                    chequeNumber: chequeNumber || payment.paymentNumber,
+                    chequeDate: chequeDate ? new Date(chequeDate) : new Date(),
+                    amount: +numericAmount.toFixed(2),
+                    bankName: bankName || '',
+                    direction: 'outgoing',
+                    payeeName: supplier.displayName,
+                    paymentId: payment._id,
+                    supplierId,
+                    createdBy: req.user._id,
+                    status: 'pending',
+                    notes: notes || `Supplier payment - ${payment.paymentNumber}`,
+                });
+                await cheque.save({ session });
+            }
+        });
+
+        const populated = await Payment.findById(payment._id)
+            .populate('supplierId', 'displayName supplierCode')
+            .populate('bankAccountId', 'accountName bankName')
+            .populate('receivedBy', 'firstName lastName');
+
+        res.status(201).json({ success: true, data: populated });
+    } catch (err) {
+        res.status(400);
+        throw new Error(err.message || 'Failed to record supplier payment');
+    }
+});

@@ -5,12 +5,13 @@ export const validate = (schema) => (req, res, next) => {
         req.body = parsed; // replace with parsed (and sanitized) data
         next();
     } catch (error) {
-        const messages = error.errors?.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')
+        const issues = error.issues || error.errors || [];
+        const messages = issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')
             || 'Validation failed';
         res.status(400).json({
             success: false,
             message: messages,
-            errors: error.errors?.map(e => ({
+            errors: issues.map(e => ({
                 path: e.path.join('.'),
                 message: e.message,
                 code: e.code

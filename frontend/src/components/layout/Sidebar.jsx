@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useCompanySettings } from '../../features/settings/useSettings';
+import { canAccessModule } from '../../features/users/roleConfig';
 import defaultLogo from '../../images/logo.jpg';
 import {
     LayoutDashboard, BarChart3, Package, ShoppingCart, Users, Settings,
@@ -15,6 +16,7 @@ const menuItems = [
     {
         label: 'Dashboard',
         id: 'dashboard',
+        moduleKey: 'dashboard',
         icon: LayoutDashboard,
         path: '/dashboard',
     },
@@ -23,8 +25,8 @@ const menuItems = [
         id: 'people',
         icon: UsersIcon,
         children: [
-            { label: 'Customers', path: '/customers' },
-            { label: 'Suppliers', path: '/suppliers' },
+            { label: 'Customers', path: '/customers', moduleKey: 'customers' },
+            { label: 'Suppliers', path: '/suppliers', moduleKey: 'suppliers' },
             { label: 'Staff / Users', path: '/users', adminOnly: true },
             { label: 'User Roles', path: '/roles', adminOnly: true },
         ],
@@ -32,6 +34,7 @@ const menuItems = [
     {
         label: 'Sales',
         id: 'sales',
+        moduleKey: 'sales',
         icon: ShoppingCart,
         children: [
             { label: 'POS Terminal', path: '/pos' },
@@ -48,6 +51,7 @@ const menuItems = [
     {
         label: 'Inventory',
         id: 'inventory',
+        moduleKey: 'inventory',
         icon: Package,
         children: [
             { label: 'Products', path: '/products' },
@@ -66,6 +70,7 @@ const menuItems = [
     {
         label: 'Procurement',
         id: 'procurement',
+        moduleKey: 'procurement',
         icon: ShoppingBag,
         children: [
             { label: 'Purchase Orders', path: '/purchase-orders' },
@@ -77,11 +82,11 @@ const menuItems = [
     {
         label: 'Finance',
         id: 'finance',
+        moduleKey: 'finance',
         icon: Landmark,
         children: [
             { label: 'Bank Accounts', path: '/bank-accounts' },
             { label: 'Expenses', path: '/expenses' },
-            { label: 'Fund Transfers', path: '/fund-transfers' },
             { label: 'Cheque Registry', path: '/cheques' },
             { label: 'Credit Payments', path: '/credit-notes' },
         ],
@@ -89,6 +94,7 @@ const menuItems = [
     {
         label: 'Manufacturing',
         id: 'production',
+        moduleKey: 'production',
         icon: Factory,
         children: [
             { label: 'BOMs (Recipes)', path: '/boms' },
@@ -98,6 +104,7 @@ const menuItems = [
     {
         label: 'HR & Payroll',
         id: 'hr',
+        moduleKey: 'hr',
         icon: Building2,
         children: [
             { label: 'My Portal (Clock In)', path: '/my-portal' },
@@ -117,6 +124,7 @@ const menuItems = [
     {
         label: 'Analytics',
         id: 'analytics',
+        moduleKey: 'analytics',
         icon: BarChart3,
         children: [
             { label: 'Reports & Exports', path: '/reports' },
@@ -126,12 +134,14 @@ const menuItems = [
     {
         label: 'Settings',
         id: 'settings',
+        moduleKey: 'settings',
         icon: Settings,
         path: '/settings',
     },
 ];
 
-export default function Sidebar({ userRole, isOpen, onClose }) {
+export default function Sidebar({ user, userRole, isOpen, onClose }) {
+    const effectiveRole = user?.role || userRole;
     const { data: settingsRes } = useCompanySettings();
     const companySettings = settingsRes?.data || {};
     const companyName = companySettings.companyName || 'New Gunasinghe Hardware';
@@ -165,12 +175,15 @@ export default function Sidebar({ userRole, isOpen, onClose }) {
     }, [location.pathname]);
 
     const visibleItems = menuItems
-        .filter(item => !item.adminOnly || userRole === 'admin')
+        .filter(item => !item.adminOnly || effectiveRole === 'admin')
+        .filter(item => !item.moduleKey || canAccessModule(user, item.moduleKey))
         .map(item => {
             if (item.children) {
                 return {
                     ...item,
-                    children: item.children.filter(child => !child.adminOnly || userRole === 'admin')
+                    children: item.children
+                        .filter(child => !child.adminOnly || effectiveRole === 'admin')
+                        .filter(child => !child.moduleKey || canAccessModule(user, child.moduleKey))
                 };
             }
             return item;

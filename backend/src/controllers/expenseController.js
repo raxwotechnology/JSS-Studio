@@ -4,16 +4,26 @@ import PosSession from '../models/PosSession.js';
 import BankAccount from '../models/BankAccount.js';
 
 export const createExpense = asyncHandler(async (req, res) => {
-    const expense = new Expense({
-        ...req.body,
-        createdBy: req.user._id,
-    });
+    const payload = { ...req.body, createdBy: req.user._id };
+    if (!payload.bankAccountId) delete payload.bankAccountId;
+    if (!payload.chequeDate) delete payload.chequeDate;
+    if (!payload.bankName) delete payload.bankName;
+    if (!payload.chequeNumber) delete payload.chequeNumber;
+    if (!payload.reference) delete payload.reference;
 
-    const paymentAccount = await BankAccount.findOne({ category: 'payment', isActive: true });
-    if (paymentAccount) {
-        expense.bankAccountId = paymentAccount._id;
-        paymentAccount.currentBalance = +(paymentAccount.currentBalance - expense.amount).toFixed(2);
-        await paymentAccount.save();
+    const expense = new Expense(payload);
+
+    let bankAccount = null;
+    if (expense.bankAccountId) {
+        bankAccount = await BankAccount.findById(expense.bankAccountId);
+    } else if (['card', 'bank_transfer', 'cheque'].includes(expense.paymentMethod)) {
+        bankAccount = await BankAccount.findOne({ category: 'payment', isActive: true });
+    }
+
+    if (bankAccount) {
+        expense.bankAccountId = bankAccount._id;
+        bankAccount.currentBalance = +(bankAccount.currentBalance - Number(expense.amount || 0)).toFixed(2);
+        await bankAccount.save();
     }
 
     if (expense.paymentMethod === 'cash') {
@@ -21,13 +31,16 @@ export const createExpense = asyncHandler(async (req, res) => {
         const activeSession = await PosSession.findOne({ userId: req.user._id, status: 'open' });
         if (activeSession) {
             expense.posSessionId = activeSession._id;
-            activeSession.cashExpenses += expense.amount;
+            activeSession.cashExpenses = +(Number(activeSession.cashExpenses || 0) + Number(expense.amount || 0)).toFixed(2);
             await activeSession.save();
         }
     }
 
     await expense.save();
-    res.status(201).json({ success: true, data: expense });
+    const populated = await Expense.findById(expense._id)
+        .populate('createdBy', 'firstName lastName')
+        .populate('bankAccountId', 'accountName bankName accountNumber');
+    res.status(201).json({ success: true, data: populated });
 });
 
 export const getExpenses = asyncHandler(async (req, res) => {
@@ -43,8 +56,13 @@ export const getExpenses = asyncHandler(async (req, res) => {
 
     const skip = (Number(page) - 1) * Number(limit);
     const [expenses, total] = await Promise.all([
-        Expense.find(filter).sort({ date: -1, createdAt: -1 }).skip(skip).limit(Number(limit)).populate('createdBy', 'firstName lastName'),
-        Expense.countDocuments(filter)
+        Expense.find(filter)
+            .sort({ date: -1, createdAt: -1 })
+            .skip(skip)
+            .limit(Number(limit))
+            .populate('createdBy', 'firstName lastName')
+            .populate('bankAccountId', 'accountName bankName accountNumber'),
+        Expense.countDocuments(filter),
     ]);
 
     res.json({

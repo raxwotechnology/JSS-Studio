@@ -1,7 +1,7 @@
 import express from 'express';
 import {
     createCustomer, getCustomers, getCustomerById,
-    updateCustomer, deleteCustomer, toggleCreditHold,
+    getCustomerOutstanding, updateCustomer, deleteCustomer, toggleCreditHold,
 } from '../controllers/customerController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 import { validate } from '../middleware/validateMiddleware.js';
@@ -20,6 +20,8 @@ router
         validate(createCustomerSchema),
         createCustomer
     );
+
+router.get('/:id/outstanding', getCustomerOutstanding);
 
 router
     .route('/:id')

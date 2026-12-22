@@ -1,11 +1,32 @@
 import asyncHandler from 'express-async-handler';
 import Category from '../models/Category.js';
 
+const generateUniqueCategoryCode = async (name) => {
+    const base = (name || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '')
+        .slice(0, 12) || 'CAT';
+
+    const existing = await Category.find({ code: { $regex: `^${base}` } })
+        .setOptions({ includeDeleted: true })
+        .select('code');
+    const used = new Set(existing.map((c) => (c.code || '').toUpperCase()));
+
+    if (!used.has(base)) return base;
+    for (let i = 1; i <= 999; i++) {
+        const candidate = `${base.slice(0, 16)}${i}`;
+        if (!used.has(candidate)) return candidate;
+    }
+    return `${base.slice(0, 10)}${Date.now().toString().slice(-6)}`;
+};
+
 export const createCategory = asyncHandler(async (req, res) => {
-    const category = await Category.create({
-        ...req.body,
-        createdBy: req.user._id,
-    });
+    const payload = { ...req.body, createdBy: req.user._id };
+    if (!payload.code || !payload.code.trim()) {
+        payload.code = await generateUniqueCategoryCode(payload.name);
+    }
+    const category = await Category.create(payload);
     res.status(201).json({ success: true, data: category });
 });
 

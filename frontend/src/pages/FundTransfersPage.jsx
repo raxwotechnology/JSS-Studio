@@ -13,7 +13,7 @@ import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import api from '../api/axios';
 
-export default function FundTransfersPage() {
+export default function FundTransfersPage({ embedded = false }) {
     const queryClient = useQueryClient();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
@@ -114,16 +114,28 @@ export default function FundTransfersPage() {
 
     return (
         <div className="space-y-6">
-            <PageHeader 
-                title="Fund Transfers" 
-                description="Transfer money between your bank accounts"
-                icon={ArrowRightLeft}
-                actions={
+            {embedded ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 className="text-lg font-semibold text-gray-900">Fund Transfers</h3>
+                        <p className="text-sm text-gray-500">Transfer money between your bank accounts</p>
+                    </div>
                     <Button variant="primary" onClick={() => setIsModalOpen(true)}>
                         <Plus size={16} className="mr-1.5" /> New Transfer
                     </Button>
-                }
-            />
+                </div>
+            ) : (
+                <PageHeader 
+                    title="Fund Transfers" 
+                    description="Transfer money between your bank accounts"
+                    icon={ArrowRightLeft}
+                    actions={
+                        <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+                            <Plus size={16} className="mr-1.5" /> New Transfer
+                        </Button>
+                    }
+                />
+            )}
 
             <Card>
                 {isLoading ? (

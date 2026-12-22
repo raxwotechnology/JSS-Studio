@@ -53,6 +53,7 @@ export default function ExpensesPage() {
             toast.success('Expense deleted');
             queryClient.invalidateQueries(['expenses']);
             queryClient.invalidateQueries(['pos-sessions', 'active']);
+            queryClient.invalidateQueries(['bank-accounts']);
             setDeletingExpense(null);
         },
     });
@@ -87,7 +88,32 @@ export default function ExpensesPage() {
             )
         },
         { key: 'amount', label: 'Amount', render: (row) => <span className="font-bold text-red-600">{formatCurrency(row.amount)}</span> },
-        { key: 'paymentMethod', label: 'Payment', render: (row) => <Badge className="uppercase text-[10px]">{row.paymentMethod.replace('_', ' ')}</Badge> },
+        {
+            key: 'paymentMethod',
+            label: 'Payment',
+            render: (row) => (
+                <div className="space-y-0.5">
+                    <Badge className="uppercase text-[10px]">
+                        {row.paymentMethod?.replace('_', ' ')}
+                    </Badge>
+                    {row.bankAccountId?.accountName && (
+                        <p className="text-[11px] text-gray-500">
+                            {row.bankAccountId.accountName} ({row.bankAccountId.bankName})
+                        </p>
+                    )}
+                    {row.chequeNumber && (
+                        <p className="text-[11px] font-mono text-gray-500">
+                            CHQ: {row.chequeNumber}
+                        </p>
+                    )}
+                    {!row.chequeNumber && row.reference && (
+                        <p className="text-[11px] font-mono text-gray-500">
+                            Ref: {row.reference}
+                        </p>
+                    )}
+                </div>
+            ),
+        },
         { key: 'description', label: 'Description', render: (row) => <span className="text-sm text-gray-500">{row.description || row.reference || '—'}</span> },
         {
             key: 'actions',

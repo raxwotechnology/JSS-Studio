@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, Plus, Edit, Trash2, Search, Truck } from 'lucide-react';
+import { Eye, Plus, Edit, Trash2, Search, Truck, Banknote, AlertTriangle } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -11,12 +11,16 @@ import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import SupplierFormModal from '../features/suppliers/SupplierFormModal';
+import SupplierViewModal from '../features/suppliers/SupplierViewModal';
+import SupplierPayModal from '../features/suppliers/SupplierPayModal';
 import { useSuppliers, useDeleteSupplier } from '../features/suppliers/useSuppliers';
 import { useAuthStore } from '../store/authStore';
 
 const statusVariant = {
-    active: 'success', inactive: 'default',
-    on_hold: 'warning', blacklisted: 'danger',
+    active: 'success',
+    inactive: 'default',
+    on_hold: 'warning',
+    blacklisted: 'danger',
 };
 
 const categoryLabels = {
@@ -28,19 +32,30 @@ const categoryLabels = {
     multiple: 'Multiple',
 };
 
+const formatMoney = (n) =>
+    new Intl.NumberFormat('en-LK', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(n || 0);
+
 export default function SuppliersPage() {
     const { user } = useAuthStore();
     const canManage = ['admin', 'manager', 'accountant'].includes(user?.role);
     const canDelete = ['admin', 'manager'].includes(user?.role);
 
     const [filters, setFilters] = useState({
-        search: '', category: '', status: '',
-        page: 1, limit: 10,
+        search: '',
+        category: '',
+        status: '',
+        page: 1,
+        limit: 10,
     });
     const [isFormOpen, setIsFormOpen] = useState(false);
-    const [isView, setIsView] = useState(false);
     const [editing, setEditing] = useState(null);
     const [deleting, setDeleting] = useState(null);
+    const [viewing, setViewing] = useState(null); // { id, tab }
+    const [paying, setPaying] = useState(null);
+    const [returnToViewAfterPay, setReturnToViewAfterPay] = useState(false);
 
     const { data, isLoading } = useSuppliers(filters);
     const deleteMutation = useDeleteSupplier();
@@ -49,16 +64,36 @@ export default function SuppliersPage() {
     const total = data?.total || 0;
     const totalPages = data?.totalPages || 1;
 
+    const openView = (supplier, tab = 'outstanding') => {
+        setViewing({ id: supplier._id, tab });
+    };
+
+    const openPay = (supplier, fromView = false) => {
+        setReturnToViewAfterPay(fromView);
+        if (fromView) setViewing(null);
+        setPaying(supplier);
+    };
+
+    const openEdit = (supplier, fromView = false) => {
+        if (fromView) setViewing(null);
+        setEditing(supplier);
+        setIsFormOpen(true);
+    };
+
     const columns = [
         {
-            key: 'supplierCode', label: 'Code', width: '110px',
-            render: (r) => <span className="font-mono text-xs">{r.supplierCode}</span>,
-        },
-        {
-            key: 'displayName', label: 'Supplier',
+            key: 'displayName',
+            label: 'Supplier',
             render: (r) => (
                 <div>
-                    <p className="font-medium">{r.displayName}</p>
+                    <p className="font-medium text-gray-900 flex items-center gap-1.5">
+                        {r.displayName}
+                        {r.outstandingSummary?.isOverdue && (
+                            <span title="Has overdue bills">
+                                <AlertTriangle size={14} className="text-red-500" />
+                            </span>
+                        )}
+                    </p>
                     {r.companyName && r.companyName !== r.displayName && (
                         <p className="text-xs text-gray-500">{r.companyName}</p>
                     )}
@@ -66,112 +101,268 @@ export default function SuppliersPage() {
             ),
         },
         {
-            key: 'category', label: 'Category',
-            render: (r) => <Badge>{categoryLabels[r.category]}</Badge>,
+            key: 'category',
+            label: 'Category',
+            render: (r) => <Badge>{categoryLabels[r.category] || r.category}</Badge>,
         },
         {
-            key: 'contact', label: 'Contact',
+            key: 'contact',
+            label: 'Contact',
             render: (r) => (
                 <div className="text-xs">
-                    {r.primaryContact?.name && <p>{r.primaryContact.name}</p>}
-                    {r.primaryContact?.phone && <p className="text-gray-500">{r.primaryContact.phone}</p>}
+                    {r.primaryContact?.name && <p className="text-gray-900">{r.primaryContact.name}</p>}
+                    {(r.primaryContact?.phone || r.primaryContact?.mobile) && (
+                        <p className="text-gray-500">{r.primaryContact.phone || r.primaryContact.mobile}</p>
+                    )}
+                    {!r.primaryContact?.name &&
+                        !r.primaryContact?.phone &&
+                        !r.primaryContact?.mobile && <span className="text-gray-400">—</span>}
                 </div>
             ),
         },
         {
-            key: 'payment', label: 'Terms',
+            key: 'email',
+            label: 'Email',
+            render: (r) =>
+                r.primaryContact?.email ? (
+                    <span className="text-xs text-gray-700 break-all">{r.primaryContact.email}</span>
+                ) : (
+                    <span className="text-xs text-gray-400">—</span>
+                ),
+        },
+        {
+            key: 'address',
+            label: 'Address',
             render: (r) => {
-                const t = r.paymentTerms?.type;
-                if (t === 'credit') return <Badge variant="info">{r.paymentTerms.creditDays}d credit</Badge>;
-                if (t === 'advance') return <Badge variant="warning">Advance</Badge>;
-                if (t === 'consignment') return <Badge variant="info">Consignment</Badge>;
-                return <Badge>COD</Badge>;
+                const addr = r.billingAddress;
+                const hasStreetOrCity = addr?.line1 || addr?.line2 || addr?.city || addr?.postalCode;
+                if (!hasStreetOrCity) {
+                    return <span className="text-xs text-gray-400">—</span>;
+                }
+                const line = [addr.line1, addr.line2, addr.city, addr.postalCode, addr.country]
+                    .filter(Boolean)
+                    .join(', ');
+                return (
+                    <span className="text-xs text-gray-700 block max-w-[200px] leading-snug" title={line}>
+                        {line}
+                    </span>
+                );
             },
         },
         {
-            key: 'leadTime', label: 'Lead Time',
-            render: (r) => r.averageLeadTimeDays ? `${r.averageLeadTimeDays}d` : '—',
+            key: 'outstanding',
+            label: 'Outstanding',
+            render: (r) => {
+                const bal = r.outstanding ?? r.outstandingSummary?.outstanding ?? 0;
+                const unpaidCount = r.outstandingSummary?.unpaidBillsCount || 0;
+                const isOverdue = r.outstandingSummary?.isOverdue;
+
+                if (bal <= 0) {
+                    return <span className="text-xs text-green-600 font-medium">LKR 0.00</span>;
+                }
+
+                return (
+                    <div>
+                        <p className={`text-sm font-semibold ${isOverdue ? 'text-red-600' : 'text-amber-700'}`}>
+                            LKR {formatMoney(bal)}
+                        </p>
+                        {unpaidCount > 0 && (
+                            <p className={`text-[11px] ${isOverdue ? 'text-red-500' : 'text-gray-500'}`}>
+                                {unpaidCount} unpaid bill{unpaidCount === 1 ? '' : 's'}
+                            </p>
+                        )}
+                    </div>
+                );
+            },
         },
         {
-            key: 'status', label: 'Status',
+            key: 'status',
+            label: 'Status',
             render: (r) => <Badge variant={statusVariant[r.status]}>{r.status}</Badge>,
         },
         {
-            key: 'actions', label: 'Actions', width: '120px',
-            render: (r) => (
-                <div className="flex gap-1">
-                    {canManage && (
-                        <button onClick={() => { setEditing(r); setIsFormOpen(true); }}
-                            className="p-1.5 text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded" title="Edit">
-                            <Edit size={16} />
+            key: 'actions',
+            label: 'Actions',
+            width: '165px',
+            render: (r) => {
+                const hasOutstanding = (r.outstanding ?? r.outstandingSummary?.outstanding ?? 0) > 0;
+                return (
+                    <div className="flex items-center gap-1">
+                        <button
+                            onClick={() => openView(r)}
+                            className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
+                            title="View Details & Outstanding"
+                        >
+                            <Eye size={16} />
                         </button>
-                    )}
-                    {canDelete && (
-                        <button onClick={() => setDeleting(r)}
-                            className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded" title="Delete">
-                            <Trash2 size={16} />
-                        </button>
-                    )}
-                </div>
-            ),
+                        {canManage && hasOutstanding && (
+                            <button
+                                onClick={() => openPay(r)}
+                                className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded"
+                                title="Pay Outstanding"
+                            >
+                                <Banknote size={16} />
+                            </button>
+                        )}
+                        {canManage && (
+                            <button
+                                onClick={() => openEdit(r)}
+                                className="p-1.5 text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded"
+                                title="Edit Supplier"
+                            >
+                                <Edit size={16} />
+                            </button>
+                        )}
+                        {canDelete && (
+                            <button
+                                onClick={() => setDeleting(r)}
+                                className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"
+                                title="Delete Supplier"
+                            >
+                                <Trash2 size={16} />
+                            </button>
+                        )}
+                    </div>
+                );
+            },
         },
     ];
 
     return (
         <div>
-            <PageHeader title="Suppliers" description="Manage your suppliers"
-                actions={canManage && (
-                    <Button variant="primary" onClick={() => { setEditing(null); setIsFormOpen(true); }}>
-                        <Plus size={16} className="mr-1.5" /> Add Supplier
-                    </Button>
-                )} />
+            <PageHeader
+                title="Suppliers"
+                description="Manage your suppliers and outstanding balances"
+                actions={
+                    canManage && (
+                        <Button
+                            variant="primary"
+                            onClick={() => {
+                                setEditing(null);
+                                setIsFormOpen(true);
+                            }}
+                        >
+                            <Plus size={16} className="mr-1.5" /> Add Supplier
+                        </Button>
+                    )
+                }
+            />
 
             <Card>
                 <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3">
                     <div className="relative flex-1 min-w-[200px]">
                         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input type="text" placeholder="Search..." className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm"
-                            value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))} />
+                        <input
+                            type="text"
+                            placeholder="Search by name, company, phone, or email..."
+                            className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm"
+                            value={filters.search}
+                            onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
+                        />
                     </div>
                     <div className="w-48">
-                        <Select disabled={isView} placeholder="All Categories"
+                        <Select
+                            placeholder="All Categories"
                             options={Object.entries(categoryLabels).map(([v, l]) => ({ value: v, label: l }))}
                             value={filters.category}
-                            onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value, page: 1 }))} />
+                            onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value, page: 1 }))}
+                        />
                     </div>
                     <div className="w-40">
-                        <Select disabled={isView} placeholder="All Statuses"
+                        <Select
+                            placeholder="All Statuses"
                             options={[
-                                { value: 'active', label: 'Active' }, { value: 'on_hold', label: 'On Hold' },
-                                { value: 'inactive', label: 'Inactive' }, { value: 'blacklisted', label: 'Blacklisted' },
+                                { value: 'active', label: 'Active' },
+                                { value: 'on_hold', label: 'On Hold' },
+                                { value: 'inactive', label: 'Inactive' },
+                                { value: 'blacklisted', label: 'Blacklisted' },
                             ]}
                             value={filters.status}
-                            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))} />
+                            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
+                        />
                     </div>
                 </div>
 
                 {isLoading ? (
                     <div className="py-16 text-center text-gray-500">Loading...</div>
                 ) : suppliers.length === 0 ? (
-                    <EmptyState icon={Truck} title="No suppliers" description="Add suppliers to start purchasing"
-                        action={canManage && <Button variant="primary" onClick={() => setIsFormOpen(true)}>
-                            <Plus size={16} className="mr-1.5" /> Add Supplier
-                        </Button>} />
+                    <EmptyState
+                        icon={Truck}
+                        title="No suppliers"
+                        description="Add suppliers to start purchasing"
+                        action={
+                            canManage && (
+                                <Button variant="primary" onClick={() => setIsFormOpen(true)}>
+                                    <Plus size={16} className="mr-1.5" /> Add Supplier
+                                </Button>
+                            )
+                        }
+                    />
                 ) : (
                     <>
                         <Table columns={columns} data={suppliers} />
-                        <Pagination page={filters.page} totalPages={totalPages} total={total}
-                            onPageChange={(p) => setFilters((f) => ({ ...f, page: p }))} />
+                        <Pagination
+                            page={filters.page}
+                            totalPages={totalPages}
+                            total={total}
+                            onPageChange={(p) => setFilters((f) => ({ ...f, page: p }))}
+                        />
                     </>
                 )}
             </Card>
 
-            <SupplierFormModal isOpen={isFormOpen} onClose={() => { setIsFormOpen(false); setEditing(null); setIsView(false); }} supplier={editing} />
+            <SupplierFormModal
+                isOpen={isFormOpen}
+                onClose={() => {
+                    setIsFormOpen(false);
+                    setEditing(null);
+                }}
+                supplier={editing}
+            />
 
-            <ConfirmDialog isOpen={!!deleting} onClose={() => setDeleting(null)}
-                onConfirm={async () => { await deleteMutation.mutateAsync(deleting._id); setDeleting(null); }}
-                title="Delete Supplier" message={`Delete "${deleting?.displayName}"? This is a soft delete.`}
-                loading={deleteMutation.isPending} />
+            <SupplierViewModal
+                isOpen={!!viewing}
+                onClose={() => setViewing(null)}
+                supplierId={viewing?.id}
+                initialTab={viewing?.tab || 'outstanding'}
+                canManage={canManage}
+                onEdit={(sup) => openEdit(sup, true)}
+                onPay={(sup) => openPay(sup, true)}
+            />
+
+            <SupplierPayModal
+                isOpen={!!paying}
+                onClose={() => {
+                    const prevSupplier = paying;
+                    setPaying(null);
+                    if (returnToViewAfterPay && prevSupplier) {
+                        setReturnToViewAfterPay(false);
+                        setViewing({ id: prevSupplier._id, tab: 'outstanding' });
+                    }
+                }}
+                supplier={paying}
+                onSuccess={() => {
+                    const prevSupplier = paying;
+                    setPaying(null);
+                    setReturnToViewAfterPay(false);
+                    if (prevSupplier) {
+                        // Open View on Payment Records tab so user immediately sees their new payment record
+                        setViewing({ id: prevSupplier._id, tab: 'payments' });
+                    }
+                }}
+            />
+
+            <ConfirmDialog
+                isOpen={!!deleting}
+                onClose={() => setDeleting(null)}
+                onConfirm={async () => {
+                    await deleteMutation.mutateAsync(deleting._id);
+                    setDeleting(null);
+                }}
+                title="Delete Supplier"
+                message={`Delete "${deleting?.displayName}"? This is a soft delete.`}
+                loading={deleteMutation.isPending}
+            />
         </div>
     );
 }

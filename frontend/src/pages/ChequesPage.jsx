@@ -12,12 +12,31 @@ import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
+import Textarea from '../components/ui/Textarea';
+import { customersApi } from '../features/customers/customersApi';
+import { suppliersApi } from '../features/suppliers/suppliersApi';
 import api from '../api/axios';
+
+const initialChequeForm = () => ({
+    direction: 'incoming',
+    chequeNumber: '',
+    chequeDate: new Date().toISOString().split('T')[0],
+    amount: '',
+    customerId: '',
+    supplierId: '',
+    payeeName: '',
+    bankName: '',
+    branchName: '',
+    status: 'pending',
+    notes: '',
+});
 
 export default function ChequesPage() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [filters, setFilters] = useState({ status: '', direction: '', search: '', page: 1, limit: 15 });
+    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+    const [addForm, setAddForm] = useState(initialChequeForm);
     const [statusModal, setStatusModal] = useState(null);
     const [newStatus, setNewStatus] = useState('');
     const [statusDate, setStatusDate] = useState(new Date().toISOString().split('T')[0]);
@@ -31,12 +50,36 @@ export default function ChequesPage() {
     const bankAccounts = bankAccountsData?.data || [];
     const bankOptions = bankAccounts.map(a => ({ value: a._id, label: `${a.accountName} (${a.bankName})` }));
 
+    const { data: customersData } = useQuery({
+        queryKey: ['customers', 'cheque-select'],
+        queryFn: () => customersApi.list({ limit: 500 }),
+        enabled: isAddModalOpen && addForm.direction === 'incoming',
+    });
+    const { data: suppliersData } = useQuery({
+        queryKey: ['suppliers', 'cheque-select'],
+        queryFn: () => suppliersApi.list({ limit: 500 }),
+        enabled: isAddModalOpen && addForm.direction === 'outgoing',
+    });
+    const customerOptions = (customersData?.data || []).map((c) => ({ value: c._id, label: c.displayName }));
+    const supplierOptions = (suppliersData?.data || []).map((s) => ({ value: s._id, label: s.displayName }));
+
     const { data, isLoading } = useQuery({
         queryKey: ['cheques', filters],
         queryFn: async () => {
             const { data } = await api.get('/cheques', { params: filters });
             return data;
         }
+    });
+
+    const createChequeMutation = useMutation({
+        mutationFn: async (payload) => (await api.post('/cheques', payload)).data,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['cheques'] });
+            toast.success('Cheque added successfully');
+            setIsAddModalOpen(false);
+            setAddForm(initialChequeForm());
+        },
+        onError: (err) => toast.error(err.response?.data?.message || 'Failed to add cheque'),
     });
 
     const updateStatusMutation = useMutation({
@@ -110,6 +153,43 @@ export default function ChequesPage() {
         )}
     ];
 
+    const handleAddCheque = (e) => {
+        e.preventDefault();
+        if (!addForm.chequeNumber.trim()) {
+            toast.error('Cheque number is required');
+            return;
+        }
+        if (!addForm.chequeDate) {
+            toast.error('Cheque date is required');
+            return;
+        }
+        const numericAmount = Number(addForm.amount);
+        if (!numericAmount || numericAmount <= 0) {
+            toast.error('Enter a valid amount greater than 0');
+            return;
+        }
+
+        const payload = {
+            direction: addForm.direction,
+            chequeNumber: addForm.chequeNumber.trim(),
+            chequeDate: addForm.chequeDate,
+            amount: numericAmount,
+            payeeName: addForm.payeeName.trim() || undefined,
+            bankName: addForm.bankName.trim() || undefined,
+            branchName: addForm.branchName.trim() || undefined,
+            status: addForm.status || 'pending',
+            notes: addForm.notes.trim() || undefined,
+        };
+        if (addForm.direction === 'incoming' && addForm.customerId) {
+            payload.customerId = addForm.customerId;
+        }
+        if (addForm.direction === 'outgoing' && addForm.supplierId) {
+            payload.supplierId = addForm.supplierId;
+        }
+
+        createChequeMutation.mutate(payload);
+    };
+
     const handleUpdateStatus = () => {
         const payload = { status: newStatus };
         if (newStatus === 'cleared') {
@@ -129,6 +209,17 @@ export default function ChequesPage() {
                 title="Cheque Management" 
                 description="Track and manage incoming and outgoing cheques"
                 icon={FileCheck}
+                actions={
+                    <Button
+                        variant="primary"
+                        onClick={() => {
+                            setAddForm(initialChequeForm());
+                            setIsAddModalOpen(true);
+                        }}
+                    >
+                        <Plus size={16} className="mr-1.5" /> Add Cheque
+                    </Button>
+                }
             />
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -191,6 +282,160 @@ export default function ChequesPage() {
                     <Table columns={columns} data={cheques} />
                 )}
             </Card>
+
+            {/* Add Cheque Modal */}
+            <Modal
+                isOpen={isAddModalOpen}
+                onClose={() => setIsAddModalOpen(false)}
+                title="Add Cheque"
+                size="lg"
+            >
+                <form onSubmit={handleAddCheque}>
+                    <div className="p-6 space-y-4">
+                        <div className="grid grid-cols-2 gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setAddForm((f) => ({ ...f, direction: 'incoming', supplierId: '', payeeName: '' }))}
+                                className={`p-3 border rounded-lg text-left transition ${
+                                    addForm.direction === 'incoming'
+                                        ? 'border-green-500 bg-green-50'
+                                        : 'border-gray-200 hover:bg-gray-50'
+                                }`}
+                            >
+                                <p className="font-medium text-sm text-gray-900">Incoming Cheque</p>
+                                <p className="text-xs text-gray-500">Received from customer</p>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setAddForm((f) => ({ ...f, direction: 'outgoing', customerId: '', payeeName: '' }))}
+                                className={`p-3 border rounded-lg text-left transition ${
+                                    addForm.direction === 'outgoing'
+                                        ? 'border-amber-500 bg-amber-50'
+                                        : 'border-gray-200 hover:bg-gray-50'
+                                }`}
+                            >
+                                <p className="font-medium text-sm text-gray-900">Outgoing Cheque</p>
+                                <p className="text-xs text-gray-500">Paid to supplier / payee</p>
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <Input
+                                label="Cheque Number"
+                                required
+                                placeholder="e.g. 001234"
+                                value={addForm.chequeNumber}
+                                onChange={(e) => setAddForm((f) => ({ ...f, chequeNumber: e.target.value }))}
+                            />
+                            <Input
+                                label="Cheque Date"
+                                type="date"
+                                required
+                                value={addForm.chequeDate}
+                                onChange={(e) => setAddForm((f) => ({ ...f, chequeDate: e.target.value }))}
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <Input
+                                label="Amount (LKR)"
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                required
+                                placeholder="0.00"
+                                value={addForm.amount}
+                                onChange={(e) => setAddForm((f) => ({ ...f, amount: e.target.value }))}
+                            />
+                            <Select
+                                label="Status"
+                                options={[
+                                    { value: 'pending', label: 'Pending' },
+                                    { value: 'deposited', label: 'Deposited' },
+                                    { value: 'cleared', label: 'Cleared' },
+                                    { value: 'bounced', label: 'Bounced' },
+                                ]}
+                                value={addForm.status}
+                                onChange={(e) => setAddForm((f) => ({ ...f, status: e.target.value }))}
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {addForm.direction === 'incoming' ? (
+                                <Select
+                                    label="Customer (optional)"
+                                    placeholder="Select customer..."
+                                    options={customerOptions}
+                                    value={addForm.customerId}
+                                    onChange={(e) => {
+                                        const id = e.target.value;
+                                        const found = customerOptions.find((c) => c.value === id);
+                                        setAddForm((f) => ({
+                                            ...f,
+                                            customerId: id,
+                                            payeeName: found ? found.label : f.payeeName,
+                                        }));
+                                    }}
+                                />
+                            ) : (
+                                <Select
+                                    label="Supplier (optional)"
+                                    placeholder="Select supplier..."
+                                    options={supplierOptions}
+                                    value={addForm.supplierId}
+                                    onChange={(e) => {
+                                        const id = e.target.value;
+                                        const found = supplierOptions.find((s) => s.value === id);
+                                        setAddForm((f) => ({
+                                            ...f,
+                                            supplierId: id,
+                                            payeeName: found ? found.label : f.payeeName,
+                                        }));
+                                    }}
+                                />
+                            )}
+                            <Input
+                                label="Party / Payee Name"
+                                placeholder="Name on cheque"
+                                value={addForm.payeeName}
+                                onChange={(e) => setAddForm((f) => ({ ...f, payeeName: e.target.value }))}
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <Input
+                                label="Bank Name"
+                                placeholder="e.g. Commercial Bank"
+                                value={addForm.bankName}
+                                onChange={(e) => setAddForm((f) => ({ ...f, bankName: e.target.value }))}
+                            />
+                            <Input
+                                label="Branch Name (optional)"
+                                placeholder="e.g. Colombo Main"
+                                value={addForm.branchName}
+                                onChange={(e) => setAddForm((f) => ({ ...f, branchName: e.target.value }))}
+                            />
+                        </div>
+
+                        <Textarea
+                            label="Notes (optional)"
+                            rows={2}
+                            placeholder="Any notes..."
+                            value={addForm.notes}
+                            onChange={(e) => setAddForm((f) => ({ ...f, notes: e.target.value }))}
+                        />
+                    </div>
+
+                    <div className="flex justify-end gap-2 px-6 py-4 border-t bg-gray-50">
+                        <Button variant="outline" type="button" onClick={() => setIsAddModalOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" variant="primary" loading={createChequeMutation.isPending}>
+                            <Plus size={16} className="mr-1.5" /> Save Cheque
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
 
             <Modal 
                 isOpen={!!statusModal} 

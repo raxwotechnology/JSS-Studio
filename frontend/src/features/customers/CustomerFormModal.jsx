@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus, Trash2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
@@ -10,78 +10,51 @@ import Select from '../../components/ui/Select';
 import Textarea from '../../components/ui/Textarea';
 import { customerFormSchema } from './customerSchemas';
 import { useCreateCustomer, useUpdateCustomer } from './useCustomers';
-import { useQuery } from '@tanstack/react-query';
-import { usersApi } from '../users/usersApi';
-
-const tabs = [
-    { id: 'basic', label: 'Basic Info' },
-    { id: 'addresses', label: 'Addresses' },
-    { id: 'commercial', label: 'Commercial' },
-    { id: 'contacts', label: 'Contacts' },
-];
-
-const emptyAddress = {
-    label: '', line1: '', line2: '', city: '', state: '',
-    country: 'Sri Lanka', postalCode: '', phone: '',
-    deliveryInstructions: '', isDefault: false,
-};
-
-const emptyContact = {
-    name: '', designation: '', email: '', phone: '',
-    role: 'other', isPrimary: false,
-};
+import { useWarehouses } from '../warehouses/useWarehouses';
 
 export default function CustomerFormModal({ isOpen, onClose, customer = null }) {
-    const [activeTab, setActiveTab] = useState('basic');
     const isEdit = !!customer;
-
-    const { data: usersData } = useQuery({
-        queryKey: ['users', 'sales_reps'],
-        queryFn: () => usersApi.list({ role: 'sales_rep', isActive: true }),
-        staleTime: 5 * 60 * 1000,
-    });
 
     const createMutation = useCreateCustomer();
     const updateMutation = useUpdateCustomer();
+    const { data: warehousesData } = useWarehouses();
+    const branchOptions = (warehousesData?.data || []).map((w) => ({
+        value: w._id,
+        label: w.name,
+    }));
 
     const {
-        register, handleSubmit, reset, control, watch,
+        register,
+        handleSubmit,
+        reset,
+        watch,
         formState: { errors },
     } = useForm({
         resolver: zodResolver(customerFormSchema),
         defaultValues: {
-            customerType: 'company',
+            customerType: 'individual',
             businessType: 'retailer',
-            status: 'active',
+            companyName: '',
+            displayName: '',
+            primaryContact: { name: '', email: '', phone: '', mobile: '' },
+            billingAddress: { line1: '', city: '', country: 'Sri Lanka', isDefault: true },
             paymentTermsType: 'cod',
             creditDays: 0,
             creditLimit: 0,
             defaultDiscountPercent: 0,
-            shippingAddresses: [{ ...emptyAddress, isDefault: true }],
-            contacts: [],
-            billingAddress: { ...emptyAddress, isDefault: true },
+            branchId: '',
+            status: 'active',
+            notes: '',
         },
     });
 
     const customerType = watch('customerType');
     const paymentType = watch('paymentTermsType');
 
-    const {
-        fields: shippingFields,
-        append: appendShipping,
-        remove: removeShipping,
-    } = useFieldArray({ control, name: 'shippingAddresses' });
-
-    const {
-        fields: contactFields,
-        append: appendContact,
-        remove: removeContact,
-    } = useFieldArray({ control, name: 'contacts' });
-
     useEffect(() => {
         if (isOpen && customer) {
             reset({
-                customerType: customer.customerType || 'company',
+                customerType: customer.customerType || 'individual',
                 businessType: customer.businessType || 'retailer',
                 companyName: customer.companyName || '',
                 displayName: customer.displayName || '',
@@ -91,13 +64,28 @@ export default function CustomerFormModal({ isOpen, onClose, customer = null }) 
                 taxRegistrationNumber: customer.taxRegistrationNumber || '',
                 businessRegistrationNumber: customer.businessRegistrationNumber || '',
                 industry: customer.industry || '',
-                primaryContact: customer.primaryContact || {},
-                billingAddress: customer.billingAddress || { ...emptyAddress, isDefault: true },
-                shippingAddresses: customer.shippingAddresses?.length
-                    ? customer.shippingAddresses
-                    : [{ ...emptyAddress, isDefault: true }],
+                primaryContact: {
+                    name: customer.primaryContact?.name || '',
+                    email: customer.primaryContact?.email || '',
+                    phone: customer.primaryContact?.phone || '',
+                    mobile: customer.primaryContact?.mobile || '',
+                },
+                billingAddress: {
+                    label: customer.billingAddress?.label || '',
+                    line1: customer.billingAddress?.line1 || '',
+                    line2: customer.billingAddress?.line2 || '',
+                    city: customer.billingAddress?.city || '',
+                    state: customer.billingAddress?.state || '',
+                    country: customer.billingAddress?.country || 'Sri Lanka',
+                    postalCode: customer.billingAddress?.postalCode || '',
+                    phone: customer.billingAddress?.phone || '',
+                    deliveryInstructions: customer.billingAddress?.deliveryInstructions || '',
+                    isDefault: true,
+                },
+                shippingAddresses: customer.shippingAddresses || [],
                 contacts: customer.contacts || [],
                 assignedSalesRep: customer.assignedSalesRep?._id || customer.assignedSalesRep || '',
+                branchId: customer.branchId?._id || customer.branchId || '',
                 paymentTermsType: customer.paymentTerms?.type || 'cod',
                 creditDays: customer.paymentTerms?.creditDays || 0,
                 creditLimit: customer.paymentTerms?.creditLimit || 0,
@@ -107,44 +95,69 @@ export default function CustomerFormModal({ isOpen, onClose, customer = null }) 
             });
         } else if (isOpen && !customer) {
             reset({
-                customerType: 'company',
+                customerType: 'individual',
                 businessType: 'retailer',
-                status: 'active',
+                companyName: '',
+                displayName: '',
+                firstName: '',
+                lastName: '',
+                customerGroupId: '',
+                taxRegistrationNumber: '',
+                businessRegistrationNumber: '',
+                industry: '',
+                primaryContact: { name: '', email: '', phone: '', mobile: '' },
+                billingAddress: {
+                    label: '',
+                    line1: '',
+                    line2: '',
+                    city: '',
+                    state: '',
+                    country: 'Sri Lanka',
+                    postalCode: '',
+                    phone: '',
+                    deliveryInstructions: '',
+                    isDefault: true,
+                },
+                shippingAddresses: [],
+                contacts: [],
+                assignedSalesRep: '',
+                branchId: '',
                 paymentTermsType: 'cod',
                 creditDays: 0,
                 creditLimit: 0,
                 defaultDiscountPercent: 0,
-                shippingAddresses: [{ ...emptyAddress, isDefault: true }],
-                contacts: [],
-                billingAddress: { ...emptyAddress, isDefault: true },
+                status: 'active',
+                notes: '',
             });
         }
-        setActiveTab('basic');
     }, [isOpen, customer, reset]);
 
     const onSubmit = async (data) => {
         const payload = {
             customerType: data.customerType,
-            businessType: data.businessType,
-            companyName: data.companyName || undefined,
+            businessType: data.businessType || 'retailer',
+            companyName: data.customerType === 'company' ? (data.companyName || undefined) : undefined,
             displayName: data.displayName,
-            firstName: data.firstName || undefined,
-            lastName: data.lastName || undefined,
-            customerGroupId: data.customerGroupId || undefined,
-            taxRegistrationNumber: data.taxRegistrationNumber || undefined,
-            businessRegistrationNumber: data.businessRegistrationNumber || undefined,
-            industry: data.industry || undefined,
-            primaryContact: data.primaryContact,
-            billingAddress: data.billingAddress,
-            shippingAddresses: data.shippingAddresses?.filter((a) => a.line1),
-            contacts: data.contacts?.filter((c) => c.name),
-            assignedSalesRep: data.assignedSalesRep || undefined,
+            primaryContact: {
+                name: data.primaryContact?.name || data.displayName,
+                email: data.primaryContact?.email || '',
+                phone: data.primaryContact?.phone || '',
+                mobile: data.primaryContact?.mobile || '',
+            },
+            billingAddress: {
+                ...(isEdit ? (customer?.billingAddress || {}) : {}),
+                line1: data.billingAddress?.line1 || '',
+                city: data.billingAddress?.city || '',
+                country: data.billingAddress?.country || 'Sri Lanka',
+                isDefault: true,
+            },
             paymentTerms: {
                 type: data.paymentTermsType,
-                creditDays: data.creditDays || 0,
-                creditLimit: data.creditLimit || 0,
+                creditDays: data.paymentTermsType === 'credit' ? Number(data.creditDays || 0) : 0,
+                creditLimit: data.paymentTermsType === 'credit' ? Number(data.creditLimit || 0) : 0,
             },
-            defaultDiscountPercent: data.defaultDiscountPercent || 0,
+            defaultDiscountPercent: Number(data.defaultDiscountPercent || 0),
+            branchId: data.branchId || (isEdit ? null : undefined),
             status: data.status,
             notes: data.notes || undefined,
         };
@@ -159,10 +172,19 @@ export default function CustomerFormModal({ isOpen, onClose, customer = null }) 
         } catch { }
     };
 
-    const repOptions = (usersData?.data || []).map((u) => ({
-        value: u._id,
-        label: `${u.firstName} ${u.lastName}`,
-    }));
+    const findFirstErrorMessage = (errObj) => {
+        if (!errObj || typeof errObj !== 'object') return null;
+        if (typeof errObj.message === 'string' && errObj.message) return errObj.message;
+        for (const val of Object.values(errObj)) {
+            const msg = findFirstErrorMessage(val);
+            if (msg) return msg;
+        }
+        return null;
+    };
+
+    const onInvalid = (formErrors) => {
+        toast.error(findFirstErrorMessage(formErrors) || 'Please check required fields');
+    };
 
     const isLoading = createMutation.isPending || updateMutation.isPending;
 
@@ -170,95 +192,112 @@ export default function CustomerFormModal({ isOpen, onClose, customer = null }) 
         <Modal
             isOpen={isOpen}
             onClose={onClose}
-            title={isEdit ? `Edit Customer — ${customer?.customerCode}` : 'New Customer'}
+            title={isEdit ? `Edit Customer — ${customer?.displayName}` : 'New Customer'}
             size="xl"
         >
-            <form onSubmit={handleSubmit(onSubmit)}>
-                <div className="border-b border-gray-200">
-                    <div className="flex gap-1 px-6">
-                        {tabs.map((tab) => (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setActiveTab(tab.id)}
-                                className={`px-4 py-3 text-sm font-medium border-b-2 transition ${activeTab === tab.id
-                                        ? 'border-primary-600 text-primary-600'
-                                        : 'border-transparent text-gray-500 hover:text-gray-700'
-                                    }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="p-6">
-                    {activeTab === 'basic' && (
-                        <div className="space-y-4">
-                            <div className="grid grid-cols-2 gap-4">
-                                <Select
-                                    label="Customer Type" required
-                                    options={[
-                                        { value: 'company', label: 'Company' },
-                                        { value: 'individual', label: 'Individual' },
-                                    ]}
-                                    error={errors.customerType?.message}
-                                    {...register('customerType')}
-                                />
-                                <Select
-                                    label="Business Type" required
-                                    options={[
-                                        { value: 'wholesaler', label: 'Wholesaler' },
-                                        { value: 'retailer', label: 'Retailer' },
-                                        { value: 'distributor', label: 'Distributor' },
-                                        { value: 'reseller', label: 'Reseller' },
-                                        { value: 'end_user', label: 'End User' },
-                                        { value: 'other', label: 'Other' },
-                                    ]}
-                                    error={errors.businessType?.message}
-                                    {...register('businessType')}
-                                />
-                            </div>
-
-                            {customerType === 'company' ? (
-                                <Input label="Company Name" error={errors.companyName?.message} {...register('companyName')} />
-                            ) : (
-                                <div className="grid grid-cols-2 gap-4">
-                                    <Input label="First Name" {...register('firstName')} />
-                                    <Input label="Last Name" {...register('lastName')} />
-                                </div>
-                            )}
-
+            <form onSubmit={handleSubmit(onSubmit, onInvalid)} noValidate>
+                <div className="px-8 py-7 space-y-7">
+                    {/* Basic Details */}
+                    <div className="space-y-5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
                             <Input
-                                label="Display Name" required
-                                placeholder="Short name to show in lists"
+                                label="Customer Name"
+                                required
+                                placeholder="e.g. Kamal Perera"
                                 error={errors.displayName?.message}
                                 {...register('displayName')}
                             />
+                            <Select
+                                label="Customer Type"
+                                required
+                                options={[
+                                    { value: 'individual', label: 'Individual' },
+                                    { value: 'company', label: 'Company' },
+                                ]}
+                                error={errors.customerType?.message}
+                                {...register('customerType')}
+                            />
+                        </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                        {customerType === 'company' && (
+                            <Input
+                                label="Company Name"
+                                placeholder="Optional company name"
+                                error={errors.companyName?.message}
+                                {...register('companyName')}
+                            />
+                        )}
+                    </div>
+
+                    {/* Contact & Address */}
+                    <div className="pt-6 border-t border-gray-100 space-y-5">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                            Contact &amp; Address
+                        </h4>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
+                            <Input
+                                label="Phone"
+                                placeholder="07X XXX XXXX"
+                                {...register('primaryContact.phone')}
+                            />
+                            <Input
+                                label="Mobile (optional)"
+                                placeholder="07X XXX XXXX"
+                                {...register('primaryContact.mobile')}
+                            />
+                        </div>
+
+                        <Input
+                            label="Email (optional)"
+                            type="email"
+                            placeholder="customer@example.com"
+                            error={errors.primaryContact?.email?.message}
+                            {...register('primaryContact.email')}
+                        />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-5">
+                            <div className="sm:col-span-2">
                                 <Input
-                                    label="Tax Registration Number (VAT)"
-                                    error={errors.taxRegistrationNumber?.message}
-                                    {...register('taxRegistrationNumber')}
-                                />
-                                <Input
-                                    label="Business Registration Number"
-                                    {...register('businessRegistrationNumber')}
+                                    label="Address (optional)"
+                                    placeholder="No, Street..."
+                                    {...register('billingAddress.line1')}
                                 />
                             </div>
-
-                            <Input label="Industry" {...register('industry')} />
-
-                            <Select
-                                label="Assigned Sales Rep"
-                                placeholder="-- Unassigned --"
-                                options={repOptions}
-                                {...register('assignedSalesRep')}
+                            <Input
+                                label="City (optional)"
+                                placeholder="e.g. Colombo"
+                                {...register('billingAddress.city')}
                             />
+                        </div>
+                    </div>
 
+                    {/* Payment & Status */}
+                    <div className="pt-6 border-t border-gray-100 space-y-5">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                            Payment &amp; Status
+                        </h4>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-5">
                             <Select
-                                label="Status" required
+                                label="Branch"
+                                placeholder="Select branch..."
+                                options={branchOptions}
+                                {...register('branchId')}
+                            />
+                            <Select
+                                label="Payment Terms"
+                                required
+                                options={[
+                                    { value: 'cod', label: 'COD (Cash on Delivery)' },
+                                    { value: 'advance', label: 'Advance' },
+                                    { value: 'credit', label: 'Credit' },
+                                ]}
+                                {...register('paymentTermsType')}
+                            />
+                            <Select
+                                label="Status"
+                                required
                                 options={[
                                     { value: 'active', label: 'Active' },
                                     { value: 'inactive', label: 'Inactive' },
@@ -268,227 +307,68 @@ export default function CustomerFormModal({ isOpen, onClose, customer = null }) 
                                 ]}
                                 {...register('status')}
                             />
-
-                            <div className="pt-4 border-t">
-                                <h4 className="text-sm font-semibold text-gray-700 mb-3">Primary Contact</h4>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <Input label="Name" {...register('primaryContact.name')} />
-                                    <Input label="Email" type="email" error={errors.primaryContact?.email?.message} {...register('primaryContact.email')} />
-                                    <Input label="Phone" {...register('primaryContact.phone')} />
-                                    <Input label="Mobile" {...register('primaryContact.mobile')} />
-                                </div>
-                            </div>
-
-                            <Textarea label="Notes" rows={3} {...register('notes')} />
                         </div>
-                    )}
 
-                    {activeTab === 'addresses' && (
-                        <div className="space-y-6">
-                            <div>
-                                <h4 className="text-sm font-semibold text-gray-700 mb-3">Billing Address</h4>
-                                <div className="space-y-3">
-                                    <Input label="Address Line 1" {...register('billingAddress.line1')} />
-                                    <Input label="Address Line 2" {...register('billingAddress.line2')} />
-                                    <div className="grid grid-cols-3 gap-4">
-                                        <Input label="City" {...register('billingAddress.city')} />
-                                        <Input label="State/Province" {...register('billingAddress.state')} />
-                                        <Input label="Postal Code" {...register('billingAddress.postalCode')} />
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <Input label="Country" {...register('billingAddress.country')} />
-                                        <Input label="Phone" {...register('billingAddress.phone')} />
-                                    </div>
+                        {paymentType === 'credit' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
+                                <Input
+                                    label="Credit Days"
+                                    type="number"
+                                    min="0"
+                                    {...register('creditDays')}
+                                />
+                                <Input
+                                    label="Credit Limit (LKR)"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    {...register('creditLimit')}
+                                />
+                            </div>
+                        )}
+
+                        <Textarea
+                            label="Notes (optional)"
+                            rows={2}
+                            placeholder="Any notes about this customer..."
+                            {...register('notes')}
+                        />
+                    </div>
+
+                    {isEdit && customer?.creditStatus && (
+                        <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                            <h4 className="text-xs font-semibold text-gray-700 mb-3">Current Credit Status</h4>
+                            <div className="grid grid-cols-3 gap-6 text-xs">
+                                <div>
+                                    <p className="text-gray-500">Outstanding</p>
+                                    <p className="font-semibold text-gray-900 mt-0.5">
+                                        LKR {customer.creditStatus.currentBalance?.toLocaleString() || 0}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-gray-500">Available</p>
+                                    <p className="font-semibold text-green-600 mt-0.5">
+                                        LKR {customer.creditStatus.availableCredit?.toLocaleString() || 0}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-gray-500">Overdue</p>
+                                    <p className={`font-semibold mt-0.5 ${customer.creditStatus.isOverdue ? 'text-red-600' : 'text-gray-900'}`}>
+                                        LKR {customer.creditStatus.overdueAmount?.toLocaleString() || 0}
+                                    </p>
                                 </div>
                             </div>
-
-                            <div className="pt-4 border-t">
-                                <div className="flex items-center justify-between mb-3">
-                                    <h4 className="text-sm font-semibold text-gray-700">Shipping Addresses</h4>
-                                    <Button
-                                        type="button" variant="outline" size="sm"
-                                        onClick={() => appendShipping(emptyAddress)}
-                                    >
-                                        <Plus size={14} className="mr-1" /> Add Address
-                                    </Button>
-                                </div>
-
-                                {shippingFields.map((field, index) => (
-                                    <div key={field.id} className="border border-gray-200 rounded-lg p-4 mb-3">
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="text-sm font-medium text-gray-700">
-                                                Shipping Address {index + 1}
-                                            </span>
-                                            {shippingFields.length > 1 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeShipping(index)}
-                                                    className="text-red-600 hover:bg-red-50 p-1 rounded"
-                                                >
-                                                    <Trash2 size={14} />
-                                                </button>
-                                            )}
-                                        </div>
-                                        <div className="space-y-3">
-                                            <div className="grid grid-cols-2 gap-4">
-                                                <Input label="Label" placeholder="Main Shop, Warehouse..." {...register(`shippingAddresses.${index}.label`)} />
-                                                <div className="flex items-end gap-2 pb-2">
-                                                    <input type="checkbox" id={`ship-default-${index}`} {...register(`shippingAddresses.${index}.isDefault`)} />
-                                                    <label htmlFor={`ship-default-${index}`} className="text-sm text-gray-700">Default shipping address</label>
-                                                </div>
-                                            </div>
-                                            <Input label="Address Line 1" {...register(`shippingAddresses.${index}.line1`)} />
-                                            <div className="grid grid-cols-3 gap-4">
-                                                <Input label="City" {...register(`shippingAddresses.${index}.city`)} />
-                                                <Input label="Postal Code" {...register(`shippingAddresses.${index}.postalCode`)} />
-                                                <Input label="Phone" {...register(`shippingAddresses.${index}.phone`)} />
-                                            </div>
-                                            <Input label="Delivery Instructions" {...register(`shippingAddresses.${index}.deliveryInstructions`)} />
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === 'commercial' && (
-                        <div className="space-y-4">
-                            <Select
-                                label="Payment Terms" required
-                                options={[
-                                    { value: 'advance', label: 'Advance (pay before delivery)' },
-                                    { value: 'cod', label: 'COD (pay on delivery)' },
-                                    { value: 'credit', label: 'Credit (pay later)' },
-                                ]}
-                                {...register('paymentTermsType')}
-                            />
-
-                            {paymentType === 'credit' && (
-                                <div className="grid grid-cols-2 gap-4">
-                                    <Input label="Credit Days" type="number" {...register('creditDays')} />
-                                    <Input label="Credit Limit (LKR)" type="number" step="0.01" {...register('creditLimit')} />
-                                </div>
-                            )}
-
-                            <Input
-                                label="Default Discount Percent (%)"
-                                type="number" step="0.01"
-                                error={errors.defaultDiscountPercent?.message}
-                                {...register('defaultDiscountPercent')}
-                            />
-
-                            {isEdit && customer?.creditStatus && (
-                                <div className="bg-gray-50 rounded-lg p-4 mt-4">
-                                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Current Credit Status</h4>
-                                    <div className="grid grid-cols-3 gap-4 text-sm">
-                                        <div>
-                                            <p className="text-gray-500">Outstanding</p>
-                                            <p className="font-medium">LKR {customer.creditStatus.currentBalance?.toLocaleString() || 0}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-gray-500">Available</p>
-                                            <p className="font-medium text-green-600">LKR {customer.creditStatus.availableCredit?.toLocaleString() || 0}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-gray-500">Overdue</p>
-                                            <p className={`font-medium ${customer.creditStatus.isOverdue ? 'text-red-600' : ''}`}>
-                                                LKR {customer.creditStatus.overdueAmount?.toLocaleString() || 0}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {activeTab === 'contacts' && (
-                        <div>
-                            <div className="flex items-center justify-between mb-3">
-                                <h4 className="text-sm font-semibold text-gray-700">Additional Contacts</h4>
-                                <Button type="button" variant="outline" size="sm" onClick={() => appendContact(emptyContact)}>
-                                    <Plus size={14} className="mr-1" /> Add Contact
-                                </Button>
-                            </div>
-
-                            {contactFields.length === 0 ? (
-                                <p className="text-sm text-gray-500 py-8 text-center">
-                                    No additional contacts. Click "Add Contact" to include people like accounts or logistics staff.
-                                </p>
-                            ) : (
-                                contactFields.map((field, index) => (
-                                    <div key={field.id} className="border border-gray-200 rounded-lg p-4 mb-3">
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="text-sm font-medium text-gray-700">Contact {index + 1}</span>
-                                            <button type="button" onClick={() => removeContact(index)} className="text-red-600 hover:bg-red-50 p-1 rounded">
-                                                <Trash2 size={14} />
-                                            </button>
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <Input label="Name" {...register(`contacts.${index}.name`)} />
-                                            <Input label="Designation" {...register(`contacts.${index}.designation`)} />
-                                            <Input label="Email" type="email" error={errors.contacts?.[index]?.email?.message} {...register(`contacts.${index}.email`)} />
-                                            <Input label="Phone" {...register(`contacts.${index}.phone`)} />
-                                            <Select
-                                                label="Role"
-                                                options={[
-                                                    { value: 'owner', label: 'Owner' },
-                                                    { value: 'purchasing', label: 'Purchasing' },
-                                                    { value: 'accounts', label: 'Accounts' },
-                                                    { value: 'logistics', label: 'Logistics' },
-                                                    { value: 'other', label: 'Other' },
-                                                ]}
-                                                {...register(`contacts.${index}.role`)}
-                                            />
-                                            <div className="flex items-end pb-2">
-                                                <div className="flex items-center gap-2">
-                                                    <input type="checkbox" id={`contact-primary-${index}`} {...register(`contacts.${index}.isPrimary`)} />
-                                                    <label htmlFor={`contact-primary-${index}`} className="text-sm text-gray-700">Primary contact</label>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
                         </div>
                     )}
                 </div>
 
-                <div className="flex justify-between items-center px-6 py-4 border-t border-gray-200 bg-gray-50">
-                    <div className="flex gap-2">
-                        {activeTab !== 'basic' && (
-                            <Button
-                                variant="outline"
-                                type="button"
-                                onClick={() => {
-                                    const currentIndex = tabs.findIndex(t => t.id === activeTab);
-                                    if (currentIndex > 0) setActiveTab(tabs[currentIndex - 1].id);
-                                }}
-                            >
-                                Previous
-                            </Button>
-                        )}
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button variant="outline" type="button" onClick={onClose} disabled={isLoading}>Cancel</Button>
-                        
-                        {activeTab !== 'contacts' ? (
-                            <Button
-                                type="button"
-                                variant="primary"
-                                onClick={() => {
-                                    const currentIndex = tabs.findIndex(t => t.id === activeTab);
-                                    if (currentIndex < tabs.length - 1) setActiveTab(tabs[currentIndex + 1].id);
-                                }}
-                            >
-                                Next
-                            </Button>
-                        ) : (
-                            <Button type="submit" variant="primary" loading={isLoading}>
-                                {isEdit ? 'Update Customer' : 'Create Customer'}
-                            </Button>
-                        )}
-                    </div>
+                <div className="sticky bottom-0 flex justify-end items-center gap-3 px-8 py-4 border-t border-gray-200 bg-gray-50">
+                    <Button variant="outline" type="button" onClick={onClose} disabled={isLoading}>
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary" loading={isLoading}>
+                        {isEdit ? 'Update Customer' : 'Create Customer'}
+                    </Button>
                 </div>
             </form>
         </Modal>

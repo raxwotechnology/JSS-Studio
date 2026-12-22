@@ -68,13 +68,12 @@ export default function BrandsPage() {
         if (brand) {
             reset({
                 name: brand.name,
-                code: brand.code || '',
                 description: brand.description || '',
                 isOwnBrand: brand.isOwnBrand,
                 isActive: brand.isActive,
             });
         } else {
-            reset({ name: '', code: '', description: '', isOwnBrand: true, isActive: true });
+            reset({ name: '', description: '', isOwnBrand: true, isActive: true });
         }
         setIsFormOpen(true);
     };
@@ -94,7 +93,6 @@ export default function BrandsPage() {
 
     const columns = [
         { key: 'name', label: 'Name' },
-        { key: 'code', label: 'Code', render: (r) => r.code || '—' },
         {
             key: 'isOwnBrand',
             label: 'Type',
@@ -155,10 +153,7 @@ export default function BrandsPage() {
             >
                 <form onSubmit={handleSubmit(onSubmit)}>
                     <div className="p-6 space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <Input disabled={isView} label="Name" required error={errors.name?.message} {...register('name')} />
-                            <Input disabled={isView} label="Code" error={errors.code?.message} {...register('code')} />
-                        </div>
+                        <Input disabled={isView} label="Name" required error={errors.name?.message} {...register('name')} />
                         <Textarea disabled={isView} label="Description" rows={2} error={errors.description?.message} {...register('description')} />
                         <div className="flex items-center gap-4">
                             <div className="flex items-center gap-2">

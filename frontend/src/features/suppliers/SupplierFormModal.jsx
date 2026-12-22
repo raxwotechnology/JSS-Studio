@@ -12,8 +12,6 @@ import { useCreateSupplier, useUpdateSupplier } from './useSuppliers';
 
 const tabs = [
     { id: 'basic', label: 'Basic Info' },
-    { id: 'address', label: 'Addresses' },
-    { id: 'commercial', label: 'Commercial' },
     { id: 'banking', label: 'Banking' },
 ];
 
@@ -29,11 +27,8 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
         defaultValues: {
             type: 'company',
             category: 'raw_material',
-            paymentTermsType: 'credit',
-            creditDays: 30,
-            creditLimit: 0,
+            openingBalance: 0,
             status: 'active',
-            averageLeadTimeDays: 7,
         },
     });
 
@@ -50,18 +45,25 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
                 category: supplier.category || 'raw_material',
                 taxRegistrationNumber: supplier.taxRegistrationNumber || '',
                 businessRegistrationNumber: supplier.businessRegistrationNumber || '',
-                primaryContact: supplier.primaryContact || {},
-                billingAddress: supplier.billingAddress || {},
-                shippingAddress: supplier.shippingAddress || {},
-                paymentTermsType: supplier.paymentTerms?.type || 'credit',
-                creditDays: supplier.paymentTerms?.creditDays || 30,
-                creditLimit: supplier.paymentTerms?.creditLimit || 0,
+                openingBalance: supplier.openingBalance || 0,
+                primaryContact: {
+                    name: supplier.primaryContact?.name || '',
+                    email: supplier.primaryContact?.email || '',
+                    phone: supplier.primaryContact?.phone || '',
+                    mobile: supplier.primaryContact?.mobile || '',
+                },
+                billingAddress: {
+                    line1: supplier.billingAddress?.line1 || '',
+                    line2: supplier.billingAddress?.line2 || '',
+                    city: supplier.billingAddress?.city || '',
+                    postalCode: supplier.billingAddress?.postalCode || '',
+                    country: supplier.billingAddress?.country || 'Sri Lanka',
+                },
                 bankName: supplier.bankDetails?.bankName || '',
                 branchName: supplier.bankDetails?.branchName || '',
                 accountNumber: supplier.bankDetails?.accountNumber || '',
                 accountName: supplier.bankDetails?.accountName || '',
                 swiftCode: supplier.bankDetails?.swiftCode || '',
-                averageLeadTimeDays: supplier.averageLeadTimeDays || 7,
                 status: supplier.status || 'active',
                 notes: supplier.notes || '',
             });
@@ -69,11 +71,22 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
             reset({
                 type: 'company',
                 category: 'raw_material',
-                paymentTermsType: 'credit',
-                creditDays: 30,
-                creditLimit: 0,
+                openingBalance: 0,
                 status: 'active',
-                averageLeadTimeDays: 7,
+                primaryContact: { name: '', email: '', phone: '', mobile: '' },
+                billingAddress: { line1: '', line2: '', city: '', postalCode: '', country: 'Sri Lanka' },
+                companyName: '',
+                displayName: '',
+                firstName: '',
+                lastName: '',
+                taxRegistrationNumber: '',
+                businessRegistrationNumber: '',
+                bankName: '',
+                branchName: '',
+                accountNumber: '',
+                accountName: '',
+                swiftCode: '',
+                notes: '',
             });
         }
         setActiveTab('basic');
@@ -89,24 +102,29 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
             category: data.category,
             taxRegistrationNumber: data.taxRegistrationNumber || undefined,
             businessRegistrationNumber: data.businessRegistrationNumber || undefined,
-            primaryContact: data.primaryContact,
-            billingAddress: data.billingAddress,
-            shippingAddress: data.shippingAddress,
-            paymentTerms: {
-                type: data.paymentTermsType,
-                creditDays: data.creditDays || 0,
-                creditLimit: data.creditLimit || 0,
+            openingBalance: Number(data.openingBalance || 0),
+            primaryContact: {
+                name: data.primaryContact?.name || '',
+                email: data.primaryContact?.email || '',
+                phone: data.primaryContact?.phone || '',
+                mobile: data.primaryContact?.mobile || '',
+            },
+            billingAddress: {
+                line1: data.billingAddress?.line1 || '',
+                line2: data.billingAddress?.line2 || '',
+                city: data.billingAddress?.city || '',
+                postalCode: data.billingAddress?.postalCode || '',
+                country: data.billingAddress?.country || 'Sri Lanka',
             },
             bankDetails: {
-                bankName: data.bankName || undefined,
-                branchName: data.branchName || undefined,
-                accountNumber: data.accountNumber || undefined,
-                accountName: data.accountName || undefined,
-                swiftCode: data.swiftCode || undefined,
+                bankName: data.bankName || '',
+                branchName: data.branchName || '',
+                accountNumber: data.accountNumber || '',
+                accountName: data.accountName || '',
+                swiftCode: data.swiftCode || '',
             },
-            averageLeadTimeDays: data.averageLeadTimeDays || 0,
             status: data.status,
-            notes: data.notes || undefined,
+            notes: data.notes || '',
         };
 
         try {
@@ -120,18 +138,27 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
 
     return (
         <Modal
-            isOpen={isOpen} onClose={onClose}
-            title={isEdit ? `Edit Supplier — ${supplier?.supplierCode}` : 'New Supplier'}
-            size="xl"
+            isOpen={isOpen}
+            onClose={onClose}
+            title={isEdit ? `Edit Supplier — ${supplier?.displayName}` : 'New Supplier'}
+            size="lg"
         >
             <form onSubmit={handleSubmit(onSubmit)}>
                 <div className="border-b border-gray-200">
                     <div className="flex gap-1 px-6">
                         {tabs.map((t) => (
-                            <button key={t.id} type="button" onClick={() => setActiveTab(t.id)}
-                                className={`px-4 py-3 text-sm font-medium border-b-2 transition ${activeTab === t.id ? 'border-primary-600 text-primary-600'
+                            <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setActiveTab(t.id)}
+                                className={`px-4 py-3 text-sm font-medium border-b-2 transition ${
+                                    activeTab === t.id
+                                        ? 'border-primary-600 text-primary-600'
                                         : 'border-transparent text-gray-500 hover:text-gray-700'
-                                    }`}>{t.label}</button>
+                                }`}
+                            >
+                                {t.label}
+                            </button>
                         ))}
                     </div>
                 </div>
@@ -140,10 +167,18 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
                     {activeTab === 'basic' && (
                         <div className="space-y-4">
                             <div className="grid grid-cols-2 gap-4">
-                                <Select label="Type" required
-                                    options={[{ value: 'company', label: 'Company' }, { value: 'individual', label: 'Individual' }]}
-                                    {...register('type')} />
-                                <Select label="Category" required
+                                <Select
+                                    label="Type"
+                                    required
+                                    options={[
+                                        { value: 'company', label: 'Company' },
+                                        { value: 'individual', label: 'Individual' },
+                                    ]}
+                                    {...register('type')}
+                                />
+                                <Select
+                                    label="Category"
+                                    required
                                     options={[
                                         { value: 'raw_material', label: 'Raw Material' },
                                         { value: 'packaging', label: 'Packaging' },
@@ -152,11 +187,16 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
                                         { value: 'equipment', label: 'Equipment' },
                                         { value: 'multiple', label: 'Multiple' },
                                     ]}
-                                    {...register('category')} />
+                                    {...register('category')}
+                                />
                             </div>
 
                             {type === 'company' ? (
-                                <Input label="Company Name" error={errors.companyName?.message} {...register('companyName')} />
+                                <Input
+                                    label="Company Name"
+                                    error={errors.companyName?.message}
+                                    {...register('companyName')}
+                                />
                             ) : (
                                 <div className="grid grid-cols-2 gap-4">
                                     <Input label="First Name" {...register('firstName')} />
@@ -164,45 +204,63 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
                                 </div>
                             )}
 
-                            <Input label="Display Name" required placeholder="Short name for lists"
-                                error={errors.displayName?.message} {...register('displayName')} />
+                            <Input
+                                label="Display Name"
+                                required
+                                placeholder="Short name for lists"
+                                error={errors.displayName?.message}
+                                {...register('displayName')}
+                            />
+
+                            <div className="grid grid-cols-2 gap-4">
+                                <Select
+                                    label="Status"
+                                    required
+                                    options={[
+                                        { value: 'active', label: 'Active' },
+                                        { value: 'inactive', label: 'Inactive' },
+                                        { value: 'on_hold', label: 'On Hold' },
+                                        { value: 'blacklisted', label: 'Blacklisted' },
+                                    ]}
+                                    {...register('status')}
+                                />
+                                <Input
+                                    label="Opening Balance (LKR)"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder="0.00"
+                                    error={errors.openingBalance?.message}
+                                    {...register('openingBalance')}
+                                />
+                            </div>
 
                             <div className="grid grid-cols-2 gap-4">
                                 <Input label="Tax Registration (VAT)" {...register('taxRegistrationNumber')} />
                                 <Input label="Business Registration" {...register('businessRegistrationNumber')} />
                             </div>
 
-                            <Select label="Status" required
-                                options={[
-                                    { value: 'active', label: 'Active' },
-                                    { value: 'inactive', label: 'Inactive' },
-                                    { value: 'on_hold', label: 'On Hold' },
-                                    { value: 'blacklisted', label: 'Blacklisted' },
-                                ]}
-                                {...register('status')} />
-
                             <div className="pt-4 border-t">
                                 <h4 className="text-sm font-semibold text-gray-700 mb-3">Primary Contact</h4>
-                                <div className="grid grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <Input label="Name" {...register('primaryContact.name')} />
-                                    <Input label="Email" type="email" error={errors.primaryContact?.email?.message} {...register('primaryContact.email')} />
+                                    <Input
+                                        label="Email"
+                                        type="email"
+                                        error={errors.primaryContact?.email?.message}
+                                        {...register('primaryContact.email')}
+                                    />
                                     <Input label="Phone" {...register('primaryContact.phone')} />
                                     <Input label="Mobile" {...register('primaryContact.mobile')} />
                                 </div>
                             </div>
 
-                            <Textarea label="Notes" rows={3} {...register('notes')} />
-                        </div>
-                    )}
-
-                    {activeTab === 'address' && (
-                        <div className="space-y-6">
-                            <div>
-                                <h4 className="text-sm font-semibold text-gray-700 mb-3">Billing Address</h4>
+                            <div className="pt-4 border-t">
+                                <h4 className="text-sm font-semibold text-gray-700 mb-3">Address</h4>
                                 <div className="space-y-3">
                                     <Input label="Address Line 1" {...register('billingAddress.line1')} />
                                     <Input label="Address Line 2" {...register('billingAddress.line2')} />
-                                    <div className="grid grid-cols-3 gap-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                         <Input label="City" {...register('billingAddress.city')} />
                                         <Input label="Postal Code" {...register('billingAddress.postalCode')} />
                                         <Input label="Country" {...register('billingAddress.country')} />
@@ -210,44 +268,14 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
                                 </div>
                             </div>
 
-                            <div className="pt-4 border-t">
-                                <h4 className="text-sm font-semibold text-gray-700 mb-3">Shipping Address (if different)</h4>
-                                <div className="space-y-3">
-                                    <Input label="Address Line 1" {...register('shippingAddress.line1')} />
-                                    <div className="grid grid-cols-3 gap-4">
-                                        <Input label="City" {...register('shippingAddress.city')} />
-                                        <Input label="Postal Code" {...register('shippingAddress.postalCode')} />
-                                        <Input label="Country" {...register('shippingAddress.country')} />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === 'commercial' && (
-                        <div className="space-y-4">
-                            <Select label="Payment Terms" required
-                                options={[
-                                    { value: 'advance', label: 'Advance (pay before goods)' },
-                                    { value: 'cod', label: 'COD (pay on delivery)' },
-                                    { value: 'credit', label: 'Credit' },
-                                    { value: 'consignment', label: 'Consignment' },
-                                ]}
-                                {...register('paymentTermsType')} />
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <Input label="Credit Days" type="number" {...register('creditDays')} />
-                                <Input label="Credit Limit (LKR)" type="number" step="0.01" {...register('creditLimit')} />
-                            </div>
-
-                            <Input label="Average Lead Time (Days)" type="number" {...register('averageLeadTimeDays')} />
+                            <Textarea label="Notes" rows={3} {...register('notes')} />
                         </div>
                     )}
 
                     {activeTab === 'banking' && (
                         <div className="space-y-4">
                             <p className="text-xs text-gray-500">
-                                Supplier's bank details (for payments to them). Optional.
+                                Supplier&apos;s bank details (for payments to them). Optional.
                             </p>
                             <div className="grid grid-cols-2 gap-4">
                                 <Input label="Bank Name" {...register('bankName')} />
@@ -260,42 +288,13 @@ export default function SupplierFormModal({ isOpen, onClose, supplier = null }) 
                     )}
                 </div>
 
-                <div className="flex justify-between items-center px-6 py-4 border-t border-gray-200 bg-gray-50">
-                    <div className="flex gap-2">
-                        {activeTab !== 'basic' && (
-                            <Button
-                                variant="outline"
-                                type="button"
-                                onClick={() => {
-                                    const currentIndex = tabs.findIndex(t => t.id === activeTab);
-                                    if (currentIndex > 0) setActiveTab(tabs[currentIndex - 1].id);
-                                }}
-                            >
-                                Previous
-                            </Button>
-                        )}
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button variant="outline" type="button" onClick={onClose} disabled={isLoading}>Cancel</Button>
-                        
-                        {activeTab !== 'banking' ? (
-                            <Button
-                                type="button"
-                                variant="primary"
-                                onClick={() => {
-                                    const currentIndex = tabs.findIndex(t => t.id === activeTab);
-                                    if (currentIndex < tabs.length - 1) setActiveTab(tabs[currentIndex + 1].id);
-                                }}
-                            >
-                                Next
-                            </Button>
-                        ) : (
-                            <Button type="submit" variant="primary" loading={isLoading}>
-                                {isEdit ? 'Update Supplier' : 'Create Supplier'}
-                            </Button>
-                        )}
-                    </div>
+                <div className="flex justify-end items-center gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50">
+                    <Button variant="outline" type="button" onClick={onClose} disabled={isLoading}>
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary" loading={isLoading}>
+                        {isEdit ? 'Update Supplier' : 'Create Supplier'}
+                    </Button>
                 </div>
             </form>
         </Modal>

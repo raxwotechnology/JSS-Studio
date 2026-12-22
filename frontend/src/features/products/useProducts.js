@@ -65,6 +65,38 @@ export const useDeleteProduct = () => {
     });
 };
 
+// Bulk import products
+export const useBulkImportProducts = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: productsApi.bulkImport,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['products'] });
+            queryClient.invalidateQueries({ queryKey: ['categories'] });
+            queryClient.invalidateQueries({ queryKey: ['brands'] });
+            queryClient.invalidateQueries({ queryKey: ['stock'] });
+        },
+        onError: (err) => {
+            toast.error(err.response?.data?.message || 'Failed to import products');
+        },
+    });
+};
+
+// Bulk update products
+export const useBulkUpdateProducts = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: productsApi.bulkUpdate,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['products'] });
+            queryClient.invalidateQueries({ queryKey: ['stock'] });
+        },
+        onError: (err) => {
+            toast.error(err.response?.data?.message || 'Failed to bulk update products');
+        },
+    });
+};
+
 // Reference data (categories, brands, uoms)
 export const useCategories = () => {
     return useQuery({

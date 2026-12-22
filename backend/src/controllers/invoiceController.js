@@ -323,6 +323,7 @@ export const getInvoices = asyncHandler(async (req, res) => {
             { invoiceNumber: { $regex: search, $options: 'i' } },
             { 'customerSnapshot.name': { $regex: search, $options: 'i' } },
             { 'customerSnapshot.code': { $regex: search, $options: 'i' } },
+            { 'customerSnapshot.phone': { $regex: search, $options: 'i' } },
         ];
     }
     if (customerId) filter.customerId = customerId;
@@ -345,7 +346,7 @@ export const getInvoices = asyncHandler(async (req, res) => {
 
     const [invoices, total] = await Promise.all([
         Invoice.find(filter)
-            .populate('customerId', 'displayName customerCode')
+            .populate('customerId', 'displayName customerCode primaryContact')
             .populate('salesOrderIds', 'orderNumber')
             .sort(sortObj).skip(skip).limit(Number(limit)),
         Invoice.countDocuments(filter),

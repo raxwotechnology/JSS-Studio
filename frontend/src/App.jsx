@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -16,7 +16,6 @@ import PriceCheckerPage from './pages/PriceCheckerPage';
 import WholesalePricesPage from './pages/WholesalePricesPage';
 import ChequesPage from './pages/ChequesPage';
 import BankAccountsPage from './pages/BankAccountsPage';
-import FundTransfersPage from './pages/FundTransfersPage';
 import ExpensesPage from './pages/ExpensesPage';
 import WarehousesPage from './pages/WarehousesPage';
 import StockPage from './pages/StockPage';
@@ -165,7 +164,7 @@ function App() {
         <Route path="/payments" element={<PaymentsPage />} />
         <Route path="/cheques" element={<ChequesPage />} />
         <Route path="/bank-accounts" element={<BankAccountsPage />} />
-        <Route path="/fund-transfers" element={<FundTransfersPage />} />
+        <Route path="/fund-transfers" element={<Navigate to="/bank-accounts?tab=transfers" replace />} />
         <Route path="/expenses" element={<ExpensesPage />} />
         <Route path="/payments/new" element={<PaymentFormPage />} />
         <Route path="/payments/:id" element={<PaymentDetailPage />} />

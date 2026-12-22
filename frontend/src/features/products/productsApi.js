@@ -22,6 +22,14 @@ export const productsApi = {
         const response = await api.delete(`/products/${id}`);
         return response.data;
     },
+    bulkImport: async (products) => {
+        const response = await api.post('/products/bulk-import', { products });
+        return response.data;
+    },
+    bulkUpdate: async (updates) => {
+        const response = await api.put('/products/bulk-update', { updates });
+        return response.data;
+    },
 
     // Categories
     listCategories: async (params = {}) => {

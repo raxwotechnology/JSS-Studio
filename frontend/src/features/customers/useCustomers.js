@@ -18,6 +18,14 @@ export const useCustomer = (id) => {
     });
 };
 
+export const useCustomerOutstanding = (id, enabled = true) => {
+    return useQuery({
+        queryKey: ['customer-outstanding', id],
+        queryFn: () => customersApi.getOutstanding(id),
+        enabled: !!id && enabled,
+    });
+};
+
 export const useCreateCustomer = () => {
     const qc = useQueryClient();
     return useMutation({
@@ -34,8 +42,10 @@ export const useUpdateCustomer = () => {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: ({ id, data }) => customersApi.update(id, data),
-        onSuccess: () => {
+        onSuccess: (_data, vars) => {
             qc.invalidateQueries({ queryKey: ['customers'] });
+            qc.invalidateQueries({ queryKey: ['customer', vars.id] });
+            qc.invalidateQueries({ queryKey: ['customer-outstanding', vars.id] });
             toast.success('Customer updated');
         },
         onError: (err) => toast.error(err.response?.data?.message || 'Failed to update'),

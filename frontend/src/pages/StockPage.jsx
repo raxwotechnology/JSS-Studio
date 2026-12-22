@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Boxes, AlertTriangle, PackagePlus, ArrowRightLeft, Settings2 } from 'lucide-react';
+import { Search, Boxes, AlertTriangle, PackagePlus, ArrowRightLeft, Settings2, FileSpreadsheet, FileText } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -12,7 +13,10 @@ import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 
 import { useStockItems } from '../features/stock/useStock';
+import { stockApi } from '../features/stock/stockApi';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
+import { useCompanySettings } from '../features/settings/useSettings';
+import { exportReportToExcel, exportReportToPdf } from '../utils/reportExport';
 import { useAuthStore } from '../store/authStore';
 
 export default function StockPage() {
@@ -24,9 +28,11 @@ export default function StockPage() {
         search: '', warehouseId: '', lowStock: '',
         page: 1, limit: 20,
     });
+    const [exportingType, setExportingType] = useState(null); // 'excel' | 'pdf' | null
 
     const { data, isLoading } = useStockItems(filters);
     const { data: warehousesData } = useWarehouses();
+    const { data: settingsRes } = useCompanySettings();
 
     const items = data?.data || [];
     const total = data?.total || 0;
@@ -117,27 +123,143 @@ export default function StockPage() {
 
     const totalValue = items.reduce((s, i) => s + (i.totalValue || 0), 0);
 
+    const handleExport = async (type) => {
+        setExportingType(type);
+        try {
+            const res = await stockApi.list({
+                search: filters.search || undefined,
+                warehouseId: filters.warehouseId || undefined,
+                lowStock: filters.lowStock || undefined,
+                page: 1,
+                limit: 10000,
+            });
+            const exportItems = res?.data || [];
+            if (exportItems.length === 0) {
+                toast.error('No stock items to export');
+                return;
+            }
+
+            const s = settingsRes?.data || {};
+            const company = {
+                name: s.companyName || 'New Gunasinghe Hardware',
+                address: s.address || '',
+                phone: s.phone || '',
+                email: s.email || 'gunasinghehardware@gmail.com',
+            };
+
+            const selectedWarehouse = warehouseOptions.find((w) => w.value === filters.warehouseId)?.label || 'All Warehouses';
+            const subtitleParts = [selectedWarehouse];
+            if (filters.lowStock === 'true') subtitleParts.push('Low Stock Only');
+            if (filters.search) subtitleParts.push(`Search: "${filters.search}"`);
+            const subtitle = subtitleParts.join(' • ');
+
+            const totalExportValue = exportItems.reduce((sum, i) => sum + (i.totalValue || 0), 0);
+            const totalUnits = exportItems.reduce((sum, i) => sum + (i.quantities?.onHand || 0), 0);
+            const outOfStockCount = exportItems.filter((i) => (i.quantities?.onHand || 0) <= 0).length;
+
+            const summary = [
+                { label: 'Total Items', value: exportItems.length },
+                { label: 'Total On Hand Units', value: fmt(totalUnits) },
+                { label: 'Total Stock Value', value: fmtMoney(totalExportValue) },
+                { label: 'Out of Stock', value: outOfStockCount },
+            ];
+
+            const headers = [
+                'Product Code', 'Product Name', 'Warehouse',
+                'On Hand', 'Reserved', 'Available',
+                'Unit Cost (LKR)', 'Stock Value (LKR)', 'Status',
+            ];
+
+            const rows = exportItems.map((r) => {
+                const onHand = r.quantities?.onHand || 0;
+                const reserved = r.quantities?.reserved || 0;
+                const available = onHand - reserved;
+                const cost = r.costPerUnit || r.productId?.costs?.averageCost || r.productId?.costs?.standardCost || r.productId?.purchasePrice || 0;
+                return [
+                    r.productCode || '',
+                    r.productName || '',
+                    r.warehouseId?.name || '',
+                    `${fmt(onHand)} ${r.unitOfMeasure || ''}`.trim(),
+                    fmt(reserved),
+                    fmt(available),
+                    Number(cost).toFixed(2),
+                    Number(r.totalValue || 0).toFixed(2),
+                    getStockStatus(r).label,
+                ];
+            });
+
+            if (type === 'excel') {
+                await exportReportToExcel({
+                    title: 'Stock Overview Report',
+                    subtitle,
+                    filename: 'stock-overview-report',
+                    companyName: company.name,
+                    summary,
+                    sheets: [{ name: 'Stock Levels', headers, rows }],
+                });
+                toast.success('Excel report downloaded');
+            } else {
+                await exportReportToPdf({
+                    title: 'Stock Overview Report',
+                    subtitle,
+                    filename: 'stock-overview-report',
+                    company,
+                    summary,
+                    sections: [{ title: 'Current Stock Levels', headers, rows }],
+                    orientation: 'landscape',
+                });
+                toast.success('PDF report downloaded');
+            }
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Failed to export report');
+        } finally {
+            setExportingType(null);
+        }
+    };
+
     return (
         <div>
             <PageHeader
                 title="Stock Overview"
                 description="Current inventory across all warehouses"
-                actions={canAdjust && (
+                actions={
                     <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" onClick={() => navigate('/stock/opening')}>
-                            <PackagePlus size={16} className="mr-1.5" /> Opening Stock
+                        <Button
+                            variant="outline"
+                            onClick={() => handleExport('excel')}
+                            loading={exportingType === 'excel'}
+                            disabled={!!exportingType || total === 0}
+                            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                        >
+                            <FileSpreadsheet size={16} className="mr-1.5" /> Export Excel
                         </Button>
-                        <Button variant="outline" onClick={() => navigate('/stock/transfer')}>
-                            <ArrowRightLeft size={16} className="mr-1.5" /> Transfer
+                        <Button
+                            variant="primary"
+                            onClick={() => handleExport('pdf')}
+                            loading={exportingType === 'pdf'}
+                            disabled={!!exportingType || total === 0}
+                            className="bg-[#0F2744] hover:bg-[#16365e] text-white"
+                        >
+                            <FileText size={16} className="mr-1.5" /> Export PDF
                         </Button>
-                        <Button variant="outline" onClick={() => navigate('/stock/adjustment')}>
-                            <Settings2 size={16} className="mr-1.5" /> Adjust
-                        </Button>
-                        <Button variant="outline" onClick={() => navigate('/stock/movements')}>
-                            History
-                        </Button>
+                        {canAdjust && (
+                            <>
+                                <Button variant="outline" onClick={() => navigate('/stock/opening')}>
+                                    <PackagePlus size={16} className="mr-1.5" /> Opening Stock
+                                </Button>
+                                <Button variant="outline" onClick={() => navigate('/stock/transfer')}>
+                                    <ArrowRightLeft size={16} className="mr-1.5" /> Transfer
+                                </Button>
+                                <Button variant="outline" onClick={() => navigate('/stock/adjustment')}>
+                                    <Settings2 size={16} className="mr-1.5" /> Adjust
+                                </Button>
+                                <Button variant="outline" onClick={() => navigate('/stock/movements')}>
+                                    History
+                                </Button>
+                            </>
+                        )}
                     </div>
-                )}
+                }
             />
 
             {/* Summary strip */}

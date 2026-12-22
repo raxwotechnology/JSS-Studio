@@ -217,6 +217,12 @@ export const createSalesOrder = asyncHandler(async (req, res) => {
                     const retProducts = await Product.find({ _id: { $in: retProdIds } }).session(session);
                     const retPMap = new Map(retProducts.map((p) => [p._id.toString(), p]));
 
+                    const origInvoiceIds = returnItems
+                        .map((r) => r.invoiceId)
+                        .filter(Boolean)
+                        .map((id) => id.toString());
+                    const linkedInvoiceIds = [...new Set([...origInvoiceIds, invoice._id.toString()])];
+
                     const enrichedRetItems = returnItems.map((ri) => {
                         const p = retPMap.get(ri.productId.toString());
                         if (!p) throw new Error(`Return product ${ri.productId} not found`);
@@ -235,7 +241,7 @@ export const createSalesOrder = asyncHandler(async (req, res) => {
                             disposition: cond === 'damaged' ? 'scrap' : 'restock',
                             refundable: true,
                             refundAmount: +(qty * price).toFixed(2),
-                            invoiceId: invoice._id,
+                            invoiceId: ri.invoiceId || invoice._id,
                             salesOrderId: order._id,
                         };
                     });
@@ -248,7 +254,7 @@ export const createSalesOrder = asyncHandler(async (req, res) => {
                             phone: order.customerSnapshot.phone,
                         },
                         salesOrderIds: [order._id],
-                        invoiceIds: [invoice._id],
+                        invoiceIds: linkedInvoiceIds,
                         returnToWarehouseId: warehouse._id,
                         items: enrichedRetItems,
                         status: 'completed',
@@ -773,6 +779,8 @@ export const processPosReturn = asyncHandler(async (req, res) => {
     const {
         customerId,
         warehouseId,
+        invoiceId,
+        invoiceNumber,
         returnItems = [],
         refundMethod = 'cash',
         notes,
@@ -823,8 +831,19 @@ export const processPosReturn = asyncHandler(async (req, res) => {
                     disposition: cond === 'damaged' ? 'scrap' : 'restock',
                     refundable: true,
                     refundAmount: +(qty * price).toFixed(2),
+                    invoiceId: ri.invoiceId || invoiceId || undefined,
                 };
             });
+
+            const linkedInvoiceIds = [
+                ...new Set(
+                    [invoiceId, ...returnItems.map((ri) => ri.invoiceId)]
+                        .filter(Boolean)
+                        .map((id) => id.toString())
+                ),
+            ];
+            const finalNotes =
+                notes || (invoiceNumber ? `Return against invoice ${invoiceNumber}` : undefined);
 
             createdReturn = new CustomerReturn({
                 customerId: customer._id,
@@ -833,11 +852,12 @@ export const processPosReturn = asyncHandler(async (req, res) => {
                     code: customer.customerCode,
                     phone: customer.primaryContact?.phone,
                 },
+                invoiceIds: linkedInvoiceIds,
                 returnToWarehouseId: warehouse._id,
                 items: enrichedItems,
                 status: 'completed',
                 refundMethod: refundMethod === 'credit_note' ? 'credit_note' : 'cash',
-                notes,
+                notes: finalNotes,
                 approvedBy: req.user._id,
                 approvedAt: new Date(),
                 receivedBy: req.user._id,
