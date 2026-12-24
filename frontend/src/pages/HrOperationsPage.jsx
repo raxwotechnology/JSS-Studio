@@ -7,6 +7,8 @@ import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import AttendancePoliciesPage from './AttendancePoliciesPage';
+import LeavePoliciesPage from './LeavePoliciesPage';
 import api from '../api/axios';
 
 const fmt = (n) =>
@@ -16,14 +18,9 @@ export default function HrOperationsPage() {
     const qc = useQueryClient();
     const [tab, setTab] = useState('loans');
 
-    const [attPolicyForm, setAttPolicyForm] = useState({ name: '', workStartTime: '08:30', workEndTime: '17:30', lateGraceMinutes: 15, latePenaltyDeductionPerDay: 0, isDefault: true });
-    const [leavePolicyForm, setLeavePolicyForm] = useState({ name: '', employmentType: 'all', annual: 14, sick: 7, casual: 7, isDefault: true });
-
     const { data: loansRes } = useQuery({ queryKey: ['hr-loans'], queryFn: async () => (await api.get('/hr/loans')).data });
     const { data: advRes } = useQuery({ queryKey: ['hr-advances'], queryFn: async () => (await api.get('/hr/advances')).data });
     const { data: otRes } = useQuery({ queryKey: ['hr-overtime'], queryFn: async () => (await api.get('/hr/overtime')).data });
-    const { data: attPolRes } = useQuery({ queryKey: ['hr-att-policies'], queryFn: async () => (await api.get('/hr/attendance-policies')).data });
-    const { data: lvPolRes } = useQuery({ queryKey: ['hr-leave-policies'], queryFn: async () => (await api.get('/hr/leave-policies')).data });
 
     const actionMut = useMutation({
         mutationFn: async ({ url, method = 'patch', body = {} }) => (await api[method](url, body)).data,
@@ -172,85 +169,9 @@ export default function HrOperationsPage() {
                 </Card>
             )}
 
-            {tab === 'att_policies' && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <Card className="p-5 space-y-3">
-                        <h3 className="font-bold text-sm">New Attendance Policy</h3>
-                        <input type="text" placeholder="Policy Name" value={attPolicyForm.name} onChange={(e) => setAttPolicyForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border rounded-lg text-sm" />
-                        <div className="grid grid-cols-2 gap-2">
-                            <input type="time" value={attPolicyForm.workStartTime} onChange={(e) => setAttPolicyForm((f) => ({ ...f, workStartTime: e.target.value }))} className="px-3 py-2 border rounded-lg text-sm" />
-                            <input type="time" value={attPolicyForm.workEndTime} onChange={(e) => setAttPolicyForm((f) => ({ ...f, workEndTime: e.target.value }))} className="px-3 py-2 border rounded-lg text-sm" />
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <input type="number" placeholder="Grace Min" value={attPolicyForm.lateGraceMinutes} onChange={(e) => setAttPolicyForm((f) => ({ ...f, lateGraceMinutes: +e.target.value }))} className="px-3 py-2 border rounded-lg text-sm" />
-                            <input type="number" placeholder="Late Penalty / Day (LKR)" value={attPolicyForm.latePenaltyDeductionPerDay} onChange={(e) => setAttPolicyForm((f) => ({ ...f, latePenaltyDeductionPerDay: +e.target.value }))} className="px-3 py-2 border rounded-lg text-sm" />
-                        </div>
-                        <Button variant="primary" size="sm" onClick={() => actionMut.mutate({ url: '/hr/attendance-policies', method: 'post', body: attPolicyForm })}>
-                            <Plus size={14} className="mr-1" /> Save Policy
-                        </Button>
-                    </Card>
-                    <Card className="p-5 space-y-2">
-                        <h3 className="font-bold text-sm">Active Attendance Policies</h3>
-                        {(attPolRes?.data || []).map((p) => (
-                            <div key={p._id} className="p-3 border rounded-xl flex justify-between items-center text-xs">
-                                <div>
-                                    <p className="font-bold text-sm">{p.name} {p.isDefault && <Badge variant="info">Default</Badge>}</p>
-                                    <p className="text-gray-500">{p.workStartTime} - {p.workEndTime} • Grace {p.lateGraceMinutes}m • Late Penalty {fmt(p.latePenaltyDeductionPerDay)}</p>
-                                </div>
-                                <button onClick={() => actionMut.mutate({ url: `/hr/attendance-policies/${p._id}`, method: 'delete' })} className="text-red-500 p-1"><Trash2 size={14} /></button>
-                            </div>
-                        ))}
-                    </Card>
-                </div>
-            )}
+            {tab === 'att_policies' && <AttendancePoliciesPage embedded />}
 
-            {tab === 'leave_policies' && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <Card className="p-5 space-y-3">
-                        <h3 className="font-bold text-sm">New Leave Policy</h3>
-                        <input type="text" placeholder="Policy Name" value={leavePolicyForm.name} onChange={(e) => setLeavePolicyForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border rounded-lg text-sm" />
-                        <div className="grid grid-cols-3 gap-2">
-                            <input type="number" placeholder="Annual" value={leavePolicyForm.annual} onChange={(e) => setLeavePolicyForm((f) => ({ ...f, annual: +e.target.value }))} className="px-3 py-2 border rounded-lg text-sm" />
-                            <input type="number" placeholder="Sick" value={leavePolicyForm.sick} onChange={(e) => setLeavePolicyForm((f) => ({ ...f, sick: +e.target.value }))} className="px-3 py-2 border rounded-lg text-sm" />
-                            <input type="number" placeholder="Casual" value={leavePolicyForm.casual} onChange={(e) => setLeavePolicyForm((f) => ({ ...f, casual: +e.target.value }))} className="px-3 py-2 border rounded-lg text-sm" />
-                        </div>
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() =>
-                                actionMut.mutate({
-                                    url: '/hr/leave-policies',
-                                    method: 'post',
-                                    body: {
-                                        name: leavePolicyForm.name,
-                                        employmentType: leavePolicyForm.employmentType,
-                                        isDefault: leavePolicyForm.isDefault,
-                                        quotas: {
-                                            annual: leavePolicyForm.annual,
-                                            sick: leavePolicyForm.sick,
-                                            casual: leavePolicyForm.casual,
-                                        },
-                                    },
-                                })
-                            }
-                        >
-                            <Plus size={14} className="mr-1" /> Save Leave Policy
-                        </Button>
-                    </Card>
-                    <Card className="p-5 space-y-2">
-                        <h3 className="font-bold text-sm">Active Leave Policies</h3>
-                        {(lvPolRes?.data || []).map((p) => (
-                            <div key={p._id} className="p-3 border rounded-xl flex justify-between items-center text-xs">
-                                <div>
-                                    <p className="font-bold text-sm">{p.name} {p.isDefault && <Badge variant="info">Default</Badge>}</p>
-                                    <p className="text-gray-500">Annual: {p.quotas?.annual} • Sick: {p.quotas?.sick} • Casual: {p.quotas?.casual}</p>
-                                </div>
-                                <button onClick={() => actionMut.mutate({ url: `/hr/leave-policies/${p._id}`, method: 'delete' })} className="text-red-500 p-1"><Trash2 size={14} /></button>
-                            </div>
-                        ))}
-                    </Card>
-                </div>
-            )}
+            {tab === 'leave_policies' && <LeavePoliciesPage embedded />}
         </div>
     );
 }

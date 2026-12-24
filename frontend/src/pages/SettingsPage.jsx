@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Settings, Save, Upload, Trash2, Image as ImageIcon, CheckCircle2, Eye, Building2, MessageSquare } from 'lucide-react';
+import { Settings, Save, Upload, Trash2, Image as ImageIcon, CheckCircle2, Eye, Building2, MessageSquare, Mail, KeyRound } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
     useCompanySettings,
     useUpdateCompanySettings,
     useSmsSettings,
     useUpdateSmsSettings,
+    useEmailSettings,
+    useUpdateEmailSettings,
 } from '../features/settings/useSettings';
 import { useAuthStore } from '../store/authStore';
 import Button from '../components/ui/Button';
@@ -18,7 +20,20 @@ export default function SettingsPage() {
     const updateSettings = useUpdateCompanySettings();
     const { data: smsSettingsRes } = useSmsSettings(canManageSms);
     const updateSmsSettings = useUpdateSmsSettings();
+    const { data: emailSettingsRes } = useEmailSettings(canManageSms);
+    const updateEmailSettings = useUpdateEmailSettings();
     const fileInputRef = useRef(null);
+
+    const [emailForm, setEmailForm] = useState({
+        passwordResetEmail: '',
+        smtpEnabled: false,
+        smtpHost: 'smtp.gmail.com',
+        smtpPort: 587,
+        smtpUser: '',
+        smtpPass: '',
+        smtpFrom: '',
+        hasSmtpPass: false,
+    });
 
     const [smsForm, setSmsForm] = useState({
         smsEnabled: true,
@@ -73,6 +88,41 @@ export default function SettingsPage() {
             });
         }
     }, [smsSettingsRes]);
+
+    useEffect(() => {
+        if (emailSettingsRes?.data) {
+            const s = emailSettingsRes.data;
+            setEmailForm({
+                passwordResetEmail: s.passwordResetEmail || '',
+                smtpEnabled: Boolean(s.smtpEnabled),
+                smtpHost: s.smtpHost || 'smtp.gmail.com',
+                smtpPort: s.smtpPort || 587,
+                smtpUser: s.smtpUser || '',
+                smtpPass: '',
+                smtpFrom: s.smtpFrom || '',
+                hasSmtpPass: Boolean(s.hasSmtpPass),
+            });
+        }
+    }, [emailSettingsRes]);
+
+    const handleEmailSubmit = async (e) => {
+        e.preventDefault();
+        try {
+            await updateEmailSettings.mutateAsync({
+                passwordResetEmail: emailForm.passwordResetEmail.trim(),
+                smtpEnabled: emailForm.smtpEnabled,
+                smtpHost: emailForm.smtpHost.trim() || 'smtp.gmail.com',
+                smtpPort: Number(emailForm.smtpPort) || 587,
+                smtpUser: emailForm.smtpUser.trim(),
+                smtpPass: emailForm.smtpPass || undefined,
+                smtpFrom: emailForm.smtpFrom.trim(),
+            });
+            setEmailForm((prev) => ({ ...prev, smtpPass: '', hasSmtpPass: prev.hasSmtpPass || Boolean(prev.smtpPass) }));
+            toast.success('Forgot password & email settings saved!');
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Failed to save email settings');
+        }
+    };
 
     const handleChange = (e) => {
         setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
@@ -479,6 +529,104 @@ export default function SettingsPage() {
                 <div className="pt-4 border-t flex justify-end">
                     <Button type="submit" variant="primary" loading={updateSmsSettings.isPending}>
                         <Save size={18} className="mr-2" /> Save SMS Settings
+                    </Button>
+                </div>
+            </form>
+            )}
+
+            {/* ── FORGOT PASSWORD RECOVERY EMAIL & SMTP SETTINGS ── */}
+            {canManageSms && (
+            <form onSubmit={handleEmailSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                        <KeyRound className="text-[#EA6A12]" size={20} />
+                        <div>
+                            <h2 className="text-lg font-semibold text-gray-900">Forgot Password &amp; Email Settings</h2>
+                            <p className="text-xs text-gray-500">
+                                Configure which email address receives the 6-digit password reset verification code.
+                            </p>
+                        </div>
+                    </div>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={emailForm.smtpEnabled}
+                            onChange={(e) => setEmailForm((prev) => ({ ...prev, smtpEnabled: e.target.checked }))}
+                            className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
+                        />
+                        <span className="text-sm font-medium text-gray-700">Enable Email Sending (SMTP)</span>
+                    </label>
+                </div>
+
+                <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1.5">
+                        <Mail size={15} className="text-gray-400" />
+                        Recovery Email Address (Receives Forgot Password Code)
+                    </label>
+                    <input
+                        type="email"
+                        value={emailForm.passwordResetEmail}
+                        onChange={(e) => setEmailForm((prev) => ({ ...prev, passwordResetEmail: e.target.value }))}
+                        placeholder="e.g. owner@gmail.com (leave empty to send to each user's own email)"
+                        className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">
+                        If set, ALL 6-digit Forgot Password codes will be sent to this email address.
+                    </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-gray-100">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">SMTP Host</label>
+                        <input
+                            type="text"
+                            value={emailForm.smtpHost}
+                            onChange={(e) => setEmailForm((prev) => ({ ...prev, smtpHost: e.target.value }))}
+                            placeholder="smtp.gmail.com"
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">SMTP Port</label>
+                        <input
+                            type="number"
+                            value={emailForm.smtpPort}
+                            onChange={(e) => setEmailForm((prev) => ({ ...prev, smtpPort: e.target.value }))}
+                            placeholder="587"
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Sender Email (SMTP User)</label>
+                        <input
+                            type="email"
+                            value={emailForm.smtpUser}
+                            onChange={(e) => setEmailForm((prev) => ({ ...prev, smtpUser: e.target.value }))}
+                            placeholder="yourbusiness@gmail.com"
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                            SMTP App Password {emailForm.hasSmtpPass && <span className="text-xs text-emerald-600 font-normal">(Saved — leave blank to keep)</span>}
+                        </label>
+                        <input
+                            type="password"
+                            value={emailForm.smtpPass}
+                            onChange={(e) => setEmailForm((prev) => ({ ...prev, smtpPass: e.target.value }))}
+                            placeholder={emailForm.hasSmtpPass ? '••••••••••••••••' : '16-character Gmail App Password'}
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-sm"
+                        />
+                    </div>
+                </div>
+
+                <div className="rounded-xl bg-blue-50/70 border border-blue-200 p-3 text-xs text-blue-900">
+                    <strong>Gmail Tip:</strong> Use a 16-character <strong>App Password</strong> from Google Account → Security → 2-Step Verification → App Passwords (do not use your normal Gmail password).
+                </div>
+
+                <div className="pt-2 border-t flex justify-end">
+                    <Button type="submit" variant="primary" loading={updateEmailSettings.isPending}>
+                        <Save size={18} className="mr-2" /> Save Email &amp; Reset Settings
                     </Button>
                 </div>
             </form>

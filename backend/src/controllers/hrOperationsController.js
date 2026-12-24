@@ -21,7 +21,8 @@ const getTodayRange = () => {
 const getPolicyForAttendance = async (employee) => {
     if (!employee) return AttendancePolicy.findOne({ isDefault: true, isActive: true });
     return (
-        (await AttendancePolicy.findOne({ departmentId: employee.departmentId, isActive: true })) ||
+        (await AttendancePolicy.findOne({ employeeId: employee._id, isActive: true })) ||
+        (await AttendancePolicy.findOne({ departmentId: employee.departmentId, employeeId: null, isActive: true })) ||
         (await AttendancePolicy.findOne({ isDefault: true, isActive: true }))
     );
 };
@@ -232,34 +233,94 @@ export const endBreak = asyncHandler(async (req, res) => {
 
 // ── 3. ATTENDANCE POLICIES CRUD ──────────────────────────────────────────────────
 
+const normalizeAttendancePolicyPayload = (body = {}) => ({
+    name: String(body.name || '').trim(),
+    employeeId: body.employeeId || null,
+    departmentId: body.departmentId || null,
+    workStartTime: body.workStartTime || '08:30',
+    workEndTime: body.workEndTime || '17:30',
+    expectedDailyHours: Math.max(0.5, Number(body.expectedDailyHours ?? 8) || 8),
+    lateGraceMinutes: Math.max(0, Number(body.lateGraceMinutes ?? 15) || 0),
+    halfDayThresholdHours: Math.max(0.5, Number(body.halfDayThresholdHours ?? 4) || 4),
+    overtimeEligible: body.overtimeEligible !== false,
+    overtimeRateMultiplier: Math.max(0, Number(body.overtimeRateMultiplier ?? 1.5)),
+    overtimeRatePerHour: Math.max(0, Number(body.overtimeRatePerHour) || 0),
+    lateDeductionType: ['proportional', 'per_day', 'none'].includes(body.lateDeductionType)
+        ? body.lateDeductionType
+        : 'proportional',
+    latePenaltyDeductionPerDay: Math.max(0, Number(body.latePenaltyDeductionPerDay) || 0),
+    absentDeductionPerDay: Math.max(0, Number(body.absentDeductionPerDay) || 0),
+    isDefault: Boolean(body.isDefault),
+    isActive: body.isActive !== false,
+});
+
 export const getAttendancePolicies = asyncHandler(async (req, res) => {
-    const list = await AttendancePolicy.find({}).populate('departmentId', 'name').sort({ isDefault: -1, createdAt: -1 });
+    const list = await AttendancePolicy.find({})
+        .populate('departmentId', 'name')
+        .populate('employeeId', 'firstName lastName employeeCode')
+        .sort({ isDefault: -1, createdAt: -1 });
     res.json({ success: true, data: list });
 });
 
 export const createAttendancePolicy = asyncHandler(async (req, res) => {
-    if (req.body.isDefault) {
+    const payload = normalizeAttendancePolicyPayload(req.body);
+    if (!payload.name) {
+        res.status(400);
+        throw new Error('Policy name is required');
+    }
+    if (payload.isDefault) {
         await AttendancePolicy.updateMany({}, { isDefault: false });
     }
-    const policy = await AttendancePolicy.create(req.body);
+    const created = await AttendancePolicy.create(payload);
+    const policy = await AttendancePolicy.findById(created._id)
+        .populate('departmentId', 'name')
+        .populate('employeeId', 'firstName lastName employeeCode');
     res.status(201).json({ success: true, data: policy });
 });
 
 export const updateAttendancePolicy = asyncHandler(async (req, res) => {
-    if (req.body.isDefault) {
+    const payload = normalizeAttendancePolicyPayload(req.body);
+    if (!payload.name) {
+        res.status(400);
+        throw new Error('Policy name is required');
+    }
+    if (payload.isDefault) {
         await AttendancePolicy.updateMany({ _id: { $ne: req.params.id } }, { isDefault: false });
     }
-    const policy = await AttendancePolicy.findByIdAndUpdate(req.params.id, req.body, { new: true });
-    if (!policy) { res.status(404); throw new Error('Policy not found'); }
+    const policy = await AttendancePolicy.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true })
+        .populate('departmentId', 'name')
+        .populate('employeeId', 'firstName lastName employeeCode');
+    if (!policy) { res.status(404); throw new Error('Attendance policy not found'); }
     res.json({ success: true, data: policy });
 });
 
 export const deleteAttendancePolicy = asyncHandler(async (req, res) => {
-    await AttendancePolicy.findByIdAndDelete(req.params.id);
+    const deleted = await AttendancePolicy.findByIdAndDelete(req.params.id);
+    if (!deleted) { res.status(404); throw new Error('Attendance policy not found'); }
     res.json({ success: true, message: 'Attendance policy deleted' });
 });
 
 // ── 4. LEAVE POLICIES CRUD & MY BALANCE ──────────────────────────────────────────
+
+const normalizeLeavePolicyPayload = (body = {}) => {
+    const payload = { ...body };
+    payload.employeeId = body.employeeId || null;
+    payload.departmentId = body.departmentId || null;
+    payload.employmentType = body.employmentType || 'all';
+    if (body.quotas) {
+        payload.quotas = {
+            annual: Math.max(0, Number(body.quotas.annual) || 0),
+            sick: Math.max(0, Number(body.quotas.sick) || 0),
+            casual: Math.max(0, Number(body.quotas.casual) || 0),
+            half_day: Math.max(0, Number(body.quotas.half_day) || 0),
+            short_leave: Math.max(0, Number(body.quotas.short_leave) || 0),
+            unpaid: Math.max(0, Number(body.quotas.unpaid) || 0),
+            maternity: Math.max(0, Number(body.quotas.maternity) || 0),
+            paternity: Math.max(0, Number(body.quotas.paternity) || 0),
+        };
+    }
+    return payload;
+};
 
 export const getLeavePolicies = asyncHandler(async (req, res) => {
     const list = await LeavePolicy.find({})
@@ -270,29 +331,103 @@ export const getLeavePolicies = asyncHandler(async (req, res) => {
 });
 
 export const createLeavePolicy = asyncHandler(async (req, res) => {
-    if (req.body.isDefault) {
+    const payload = normalizeLeavePolicyPayload(req.body);
+    if (!payload.name?.trim()) {
+        res.status(400);
+        throw new Error('Policy name is required');
+    }
+    if (payload.isDefault) {
         await LeavePolicy.updateMany({}, { isDefault: false });
     }
-    const policy = await LeavePolicy.create(req.body);
+    const created = await LeavePolicy.create(payload);
+    const policy = await LeavePolicy.findById(created._id)
+        .populate('departmentId', 'name')
+        .populate('employeeId', 'firstName lastName employeeCode');
     res.status(201).json({ success: true, data: policy });
 });
 
 export const updateLeavePolicy = asyncHandler(async (req, res) => {
-    if (req.body.isDefault) {
+    const payload = normalizeLeavePolicyPayload(req.body);
+    if (payload.isDefault) {
         await LeavePolicy.updateMany({ _id: { $ne: req.params.id } }, { isDefault: false });
     }
-    const policy = await LeavePolicy.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const policy = await LeavePolicy.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true })
+        .populate('departmentId', 'name')
+        .populate('employeeId', 'firstName lastName employeeCode');
     if (!policy) { res.status(404); throw new Error('Leave policy not found'); }
     res.json({ success: true, data: policy });
 });
 
 export const deleteLeavePolicy = asyncHandler(async (req, res) => {
-    await LeavePolicy.findByIdAndDelete(req.params.id);
+    const deleted = await LeavePolicy.findByIdAndDelete(req.params.id);
+    if (!deleted) { res.status(404); throw new Error('Leave policy not found'); }
     res.json({ success: true, message: 'Leave policy deleted' });
 });
 
+export const applyLeavePolicyToEmployees = asyncHandler(async (req, res) => {
+    const { policyId } = req.body;
+    const policy = policyId
+        ? await LeavePolicy.findById(policyId)
+        : await LeavePolicy.findOne({ isDefault: true, isActive: true });
+
+    if (!policy) {
+        res.status(404);
+        throw new Error('Leave policy not found');
+    }
+
+    const empFilter = { status: { $in: ['active', 'probation', 'on_leave'] } };
+    if (policy.employeeId) {
+        empFilter._id = policy.employeeId;
+    } else {
+        if (policy.departmentId) empFilter.departmentId = policy.departmentId;
+        if (policy.employmentType && policy.employmentType !== 'all') {
+            empFilter.employmentType = policy.employmentType;
+        }
+    }
+
+    const employees = await Employee.find(empFilter);
+    const yearStart = new Date(new Date().getFullYear(), 0, 1);
+    const quotas = policy.quotas || {};
+
+    let updatedCount = 0;
+    for (const emp of employees) {
+        const approved = await LeaveRequest.find({
+            employeeId: emp._id,
+            status: 'approved',
+            fromDate: { $gte: yearStart },
+        });
+        const used = {};
+        for (const lv of approved) {
+            const days = Number(lv.numberOfDays ?? (lv.isHalfDay ? 0.5 : 1));
+            used[lv.leaveType] = (used[lv.leaveType] || 0) + days;
+        }
+
+        emp.leaveBalances = {
+            ...(emp.leaveBalances?.toObject?.() || emp.leaveBalances || {}),
+            annual: Math.max(0, (quotas.annual || 0) - (used.annual || 0)),
+            sick: Math.max(0, (quotas.sick || 0) - (used.sick || 0)),
+            casual: Math.max(0, (quotas.casual || 0) - (used.casual || 0)),
+            maternity: Math.max(0, (quotas.maternity || 0) - (used.maternity || 0)),
+            paternity: Math.max(0, (quotas.paternity || 0) - (used.paternity || 0)),
+        };
+        await emp.save();
+        updatedCount += 1;
+    }
+
+    res.json({
+        success: true,
+        message: `Applied "${policy.name}" quotas to ${updatedCount} employee(s)`,
+        updatedCount,
+    });
+});
+
 export const getMyLeaveBalance = asyncHandler(async (req, res) => {
-    const emp = await Employee.findOne({ userId: req.user._id });
+    let emp;
+    if (req.query.employeeId && ['admin', 'manager'].includes(req.user.role)) {
+        emp = await Employee.findById(req.query.employeeId);
+    } else {
+        emp = await Employee.findOne({ userId: req.user._id });
+    }
     if (!emp) return res.json({ success: true, data: null });
 
     const policy = await getLeavePolicyForEmployee(emp);
@@ -300,6 +435,8 @@ export const getMyLeaveBalance = asyncHandler(async (req, res) => {
         annual: emp.employmentType === 'intern' ? 0 : 14,
         sick: 7,
         casual: 7,
+        half_day: 12,
+        short_leave: 24,
         maternity: 84,
         paternity: 3,
         unpaid: 0,
@@ -314,15 +451,28 @@ export const getMyLeaveBalance = asyncHandler(async (req, res) => {
 
     const used = {};
     for (const lv of approved) {
-        used[lv.leaveType] = (used[lv.leaveType] || 0) + (lv.totalDays || 1);
+        const days = Number(lv.numberOfDays ?? (lv.isHalfDay ? 0.5 : 1));
+        used[lv.leaveType] = +(Number(used[lv.leaveType] || 0) + days).toFixed(2);
     }
+
+    const remaining = {
+        annual: Math.max(0, (quotas.annual || 0) - (used.annual || 0)),
+        sick: Math.max(0, (quotas.sick || 0) - (used.sick || 0)),
+        casual: Math.max(0, (quotas.casual || 0) - (used.casual || 0)),
+        maternity: Math.max(0, (quotas.maternity || 0) - (used.maternity || 0)),
+        paternity: Math.max(0, (quotas.paternity || 0) - (used.paternity || 0)),
+    };
 
     res.json({
         success: true,
         data: {
+            policyId: policy?._id || null,
             policyName: policy?.name || 'Standard Policy',
+            excessLeaveDeduction: policy?.excessLeaveDeduction ?? true,
+            unusedLeaveEncashment: policy?.unusedLeaveEncashment ?? false,
             quotas,
             used,
+            remaining,
             balances: emp.leaveBalances,
         },
     });

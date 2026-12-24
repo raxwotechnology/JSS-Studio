@@ -13,7 +13,8 @@ import {
     getMyEmployeeProfile, getManagerTeam,
     getTodayAttendance, getMyAttendance, clockIn, clockOut, startBreak, endBreak,
     getAttendancePolicies, createAttendancePolicy, updateAttendancePolicy, deleteAttendancePolicy,
-    getLeavePolicies, createLeavePolicy, updateLeavePolicy, deleteLeavePolicy, getMyLeaveBalance,
+    getLeavePolicies, createLeavePolicy, updateLeavePolicy, deleteLeavePolicy,
+    applyLeavePolicyToEmployees, getMyLeaveBalance,
     getLoans, createLoan, approveLoan, rejectLoan,
     getAdvances, createAdvance, approveAdvance, rejectAdvance,
     getOvertime, createOvertime, approveOvertime, rejectOvertime,
@@ -24,6 +25,7 @@ const router = express.Router();
 router.use(protect);
 
 const hrOnly = authorize('admin', 'manager');
+const financeHrOnly = authorize('admin', 'manager', 'accountant');
 
 // Departments
 router.route('/departments').get(getDepartments).post(hrOnly, createDepartment);
@@ -59,6 +61,7 @@ router.route('/attendance-policies/:id').put(hrOnly, updateAttendancePolicy).del
 
 // Leave & Policies
 router.get('/leaves/my-balance', getMyLeaveBalance);
+router.post('/leave-policies/apply-balances', hrOnly, applyLeavePolicyToEmployees);
 router.route('/leave-policies').get(getLeavePolicies).post(hrOnly, createLeavePolicy);
 router.route('/leave-policies/:id').put(hrOnly, updateLeavePolicy).delete(hrOnly, deleteLeavePolicy);
 router.route('/leaves').get(getLeaveRequests).post(createLeaveRequest);
@@ -68,12 +71,12 @@ router.patch('/leaves/:id/cancel', cancelLeaveRequest);
 
 // Loans, Advances & Overtime
 router.route('/loans').get(getLoans).post(createLoan);
-router.patch('/loans/:id/approve', hrOnly, approveLoan);
-router.patch('/loans/:id/reject', hrOnly, rejectLoan);
+router.patch('/loans/:id/approve', financeHrOnly, approveLoan);
+router.patch('/loans/:id/reject', financeHrOnly, rejectLoan);
 
 router.route('/advances').get(getAdvances).post(createAdvance);
-router.patch('/advances/:id/approve', hrOnly, approveAdvance);
-router.patch('/advances/:id/reject', rejectAdvance);
+router.patch('/advances/:id/approve', financeHrOnly, approveAdvance);
+router.patch('/advances/:id/reject', financeHrOnly, rejectAdvance);
 
 router.route('/overtime').get(getOvertime).post(createOvertime);
 router.patch('/overtime/:id/approve', hrOnly, approveOvertime);

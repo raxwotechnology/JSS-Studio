@@ -10,6 +10,7 @@ import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useInvoices, useAgingSummary } from '../features/invoices/useInvoices';
 import { useAuthStore } from '../store/authStore';
 
@@ -95,21 +96,54 @@ export default function InvoicesPage() {
         },
     ];
 
+    const exportSummary = [
+        { label: 'Invoices (shown)', value: invoices.length },
+        { label: 'Total Outstanding (All)', value: fmt(aging.totalOutstanding) },
+        { label: 'Total Value (shown)', value: fmt(invoices.reduce((s, r) => s + (r.grandTotal || 0), 0)) },
+        { label: 'Due Balance (shown)', value: fmt(invoices.reduce((s, r) => s + (r.balanceDue || 0), 0)) },
+    ];
+    const exportSections = [{
+        title: 'Invoices',
+        headers: ['Invoice #', 'Date', 'Customer', 'Due Date', 'Total (LKR)', 'Outstanding (LKR)', 'Status'],
+        rows: invoices.map((r) => [
+            r.invoiceNumber || '',
+            fmtDate(r.invoiceDate),
+            r.customerSnapshot?.name || '',
+            fmtDate(r.dueDate),
+            Number(r.grandTotal || 0).toFixed(2),
+            Number(r.balanceDue || 0).toFixed(2),
+            (r.paymentStatus || '').replace('_', ' '),
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader
                 title="Invoices"
                 description="Bill customers and track outstanding payments"
-                actions={canCreate && (
-                    <div className="flex gap-2">
-                        <Button variant="outline" onClick={() => navigate('/invoices/from-sales-order')}>
-                            From Sales Order
-                        </Button>
-                        <Button variant="primary" onClick={() => navigate('/invoices/new')}>
-                            <Plus size={16} className="mr-1.5" /> Manual Invoice
-                        </Button>
-                    </div>
-                )}
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Invoices & Receivables Report"
+                            subtitle={filters.paymentStatus ? `Status: ${filters.paymentStatus.replace('_', ' ')}` : 'All Invoices'}
+                            filename="invoices-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={invoices.length === 0}
+                        />
+                        {canCreate && (
+                            <>
+                                <Button variant="outline" onClick={() => navigate('/invoices/from-sales-order')}>
+                                    From Sales Order
+                                </Button>
+                                <Button variant="primary" onClick={() => navigate('/invoices/new')}>
+                                    <Plus size={16} className="mr-1.5" /> Manual Invoice
+                                </Button>
+                            </>
+                        )}
+                    </>
+                }
             />
 
             {/* Aging summary */}

@@ -13,6 +13,7 @@ import Modal from '../components/ui/Modal';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Textarea from '../components/ui/Textarea';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { customersApi } from '../features/customers/customersApi';
 import { suppliersApi } from '../features/suppliers/suppliersApi';
 import api from '../api/axios';
@@ -203,6 +204,27 @@ export default function ChequesPage() {
         updateStatusMutation.mutate({ id: statusModal._id, data: payload });
     };
 
+    const exportSummary = [
+        { label: 'Cheques (shown)', value: cheques.length },
+        { label: 'Pending', value: cheques.filter((c) => c.status === 'pending').length },
+        { label: 'Cleared', value: cheques.filter((c) => c.status === 'cleared').length },
+        { label: 'Total Amount (shown)', value: fmt(cheques.reduce((s, c) => s + (c.amount || 0), 0)) },
+    ];
+    const exportSections = [{
+        title: 'Cheque Registry',
+        headers: ['Cheque #', 'Date', 'Type', 'Party', 'Bank', 'Branch', 'Amount (LKR)', 'Status'],
+        rows: cheques.map((r) => [
+            r.chequeNumber || '',
+            r.chequeDate ? new Date(r.chequeDate).toLocaleDateString('en-LK') : '',
+            r.direction || '',
+            r.payeeName || r.customerId?.displayName || r.supplierId?.displayName || '—',
+            r.bankName || '',
+            r.branchName || '',
+            Number(r.amount || 0).toFixed(2),
+            r.status || '',
+        ]),
+    }];
+
     return (
         <div className="space-y-6">
             <PageHeader 
@@ -210,15 +232,26 @@ export default function ChequesPage() {
                 description="Track and manage incoming and outgoing cheques"
                 icon={FileCheck}
                 actions={
-                    <Button
-                        variant="primary"
-                        onClick={() => {
-                            setAddForm(initialChequeForm());
-                            setIsAddModalOpen(true);
-                        }}
-                    >
-                        <Plus size={16} className="mr-1.5" /> Add Cheque
-                    </Button>
+                    <>
+                        <ReportExportButtons
+                            title="Cheque Registry Report"
+                            subtitle={filters.status ? `Status: ${filters.status}` : 'All Cheques'}
+                            filename="cheques-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={cheques.length === 0}
+                        />
+                        <Button
+                            variant="primary"
+                            onClick={() => {
+                                setAddForm(initialChequeForm());
+                                setIsAddModalOpen(true);
+                            }}
+                        >
+                            <Plus size={16} className="mr-1.5" /> Add Cheque
+                        </Button>
+                    </>
                 }
             />
 

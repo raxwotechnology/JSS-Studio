@@ -106,48 +106,114 @@ export default function DamagesPage() {
                                 onPageChange={(p) => setFilters((f) => ({ ...f, page: p }))} /></>}
             </Card>
 
-            <Modal isOpen={isFormOpen} onClose={() => setIsFormOpen(false)} title="Record Damage" size="md">
-                <div className="p-6 space-y-4">
-                    <Select label="Product" required placeholder="Select product..."
-                        options={(productsData?.data || []).map((p) => ({ value: p._id, label: `${p.name} (${p.productCode})` }))}
-                        value={productId} onChange={(e) => setProductId(e.target.value)} />
-                    <div className="grid grid-cols-2 gap-4">
-                        <Input label="Quantity" required type="number" step="0.01" min="0.01"
-                            value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-                        <Input label="Cost per unit" type="number" step="0.01" min="0"
-                            value={costPerUnit} onChange={(e) => setCostPerUnit(e.target.value)} />
+            <Modal isOpen={isFormOpen} onClose={() => setIsFormOpen(false)} title="Record Damage" size="lg">
+                <div className="p-5 space-y-3.5">
+                    <Select
+                        label="Product"
+                        required
+                        placeholder="Select product..."
+                        options={(productsData?.data || []).map((p) => ({
+                            value: p._id,
+                            label: `${p.name} (${p.productCode})`,
+                        }))}
+                        value={productId}
+                        onChange={(e) => {
+                            const id = e.target.value;
+                            setProductId(id);
+                            const found = (productsData?.data || []).find((p) => p._id === id);
+                            if (found && !Number(costPerUnit) && found.costs?.standardCost) {
+                                setCostPerUnit(found.costs.standardCost);
+                            }
+                        }}
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                        <Input
+                            label="Quantity"
+                            required
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            placeholder="e.g. 1"
+                            value={quantity}
+                            onChange={(e) => setQuantity(e.target.value)}
+                        />
+                        <Input
+                            label="Cost per Unit (LKR)"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="0.00"
+                            value={costPerUnit}
+                            onChange={(e) => setCostPerUnit(e.target.value)}
+                        />
                     </div>
-                    <Select label="Warehouse" required placeholder="Select..."
-                        options={(warehousesData?.data || []).map((w) => ({ value: w._id, label: `${w.name} (${w.warehouseCode})` }))}
-                        value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} />
-                    <Select label="Source" required
-                        options={[
-                            { value: 'warehouse_damage', label: 'Warehouse damage' },
-                            { value: 'production_reject', label: 'Production reject' },
-                            { value: 'transit', label: 'Transit' },
-                            { value: 'expired', label: 'Expired' },
-                            { value: 'theft', label: 'Theft' },
-                            { value: 'other', label: 'Other' },
-                        ]}
-                        value={source} onChange={(e) => setSource(e.target.value)} />
-                    <Select label="Disposition"
-                        options={[
-                            { value: 'pending', label: 'Pending' },
-                            { value: 'scrap', label: 'Scrap' },
-                            { value: 'repair', label: 'Send to repair' },
-                            { value: 'return_to_supplier', label: 'Return to supplier' },
-                            { value: 'write_off', label: 'Write off' },
-                        ]}
-                        value={disposition} onChange={(e) => setDisposition(e.target.value)} />
-                    <Textarea label="Description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
-                    <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={adjustStock} onChange={(e) => setAdjustStock(e.target.checked)} />
-                        Also decrement stock immediately
-                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                        <Select
+                            label="Warehouse"
+                            required
+                            placeholder="Select warehouse..."
+                            options={(warehousesData?.data || []).map((w) => ({
+                                value: w._id,
+                                label: `${w.name} (${w.warehouseCode})`,
+                            }))}
+                            value={warehouseId}
+                            onChange={(e) => setWarehouseId(e.target.value)}
+                        />
+                        <Select
+                            label="Source"
+                            required
+                            placeholder="Select source..."
+                            options={[
+                                { value: 'warehouse_damage', label: 'Warehouse damage' },
+                                { value: 'production_reject', label: 'Production reject' },
+                                { value: 'transit', label: 'Transit' },
+                                { value: 'expired', label: 'Expired' },
+                                { value: 'theft', label: 'Theft' },
+                                { value: 'other', label: 'Other' },
+                            ]}
+                            value={source}
+                            onChange={(e) => setSource(e.target.value)}
+                        />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                        <Select
+                            label="Disposition"
+                            placeholder="Select disposition..."
+                            options={[
+                                { value: 'pending', label: 'Pending' },
+                                { value: 'scrap', label: 'Scrap' },
+                                { value: 'repair', label: 'Send to repair' },
+                                { value: 'return_to_supplier', label: 'Return to supplier' },
+                                { value: 'write_off', label: 'Write off' },
+                            ]}
+                            value={disposition}
+                            onChange={(e) => setDisposition(e.target.value)}
+                        />
+                        <label className="flex items-center gap-2.5 h-[42px] px-3.5 rounded-lg border border-gray-200 bg-gray-50 text-sm font-medium text-gray-800 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={adjustStock}
+                                onChange={(e) => setAdjustStock(e.target.checked)}
+                                className="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            Decrement stock immediately
+                        </label>
+                    </div>
+
+                    <Textarea
+                        label="Description"
+                        rows={2}
+                        placeholder="Brief note about the damage..."
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                    />
                 </div>
-                <div className="flex justify-end gap-2 px-6 py-4 border-t bg-gray-50">
+                <div className="flex justify-end gap-2 px-5 py-3.5 border-t bg-gray-50 rounded-b-xl">
                     <Button variant="outline" onClick={() => setIsFormOpen(false)}>Cancel</Button>
-                    <Button variant="primary" onClick={submit} loading={createMutation.isPending}>Record</Button>
+                    <Button variant="primary" onClick={submit} loading={createMutation.isPending}>Record Damage</Button>
                 </div>
             </Modal>
         </div>

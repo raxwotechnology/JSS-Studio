@@ -31,10 +31,25 @@ const adjustmentReasons = [
 export default function StockAdjustmentPage() {
     const navigate = useNavigate();
     const { user } = useAuthStore();
-    
-    const canAdjust = user?.role === 'admin' || 
-                    user?.role === 'inventory_admin' || 
-                    user?.permissions?.includes('adjust_stock');
+
+    const canAdjust =
+        user?.role === 'admin' ||
+        user?.role === 'inventory_admin' ||
+        user?.permissions?.includes('adjust_stock');
+
+    const [warehouseId, setWarehouseId] = useState('');
+    const [notes, setNotes] = useState('');
+    const [lines, setLines] = useState([{ productId: '', adjustmentQuantity: '', reason: 'physical_count' }]);
+
+    const { data: warehousesData } = useWarehouses({ isActive: true });
+    const mutation = useAdjustStock();
+    const { isVerifyModalOpen, requestAdminVerify, handleVerified, closeVerifyModal } = useAdminVerify();
+
+    const { data: stockData } = useQuery({
+        queryKey: ['stock', 'source', warehouseId],
+        queryFn: () => stockApi.list({ warehouseId, limit: 500 }),
+        enabled: canAdjust && !!warehouseId,
+    });
 
     if (!canAdjust) {
         return (
@@ -48,20 +63,6 @@ export default function StockAdjustmentPage() {
             </div>
         );
     }
-
-    const [warehouseId, setWarehouseId] = useState('');
-    const [notes, setNotes] = useState('');
-    const [lines, setLines] = useState([{ productId: '', adjustmentQuantity: '', reason: 'physical_count' }]);
-
-    const { data: warehousesData } = useWarehouses({ isActive: true });
-    const mutation = useAdjustStock();
-    const { isVerifyModalOpen, requestAdminVerify, handleVerified, closeVerifyModal } = useAdminVerify();
-
-    const { data: stockData } = useQuery({
-        queryKey: ['stock', 'source', warehouseId],
-        queryFn: () => stockApi.list({ warehouseId, limit: 500 }),
-        enabled: !!warehouseId,
-    });
 
     const warehouseOptions = (warehousesData?.data || []).map((w) => ({
         value: w._id, label: `${w.name} (${w.warehouseCode})`,

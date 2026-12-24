@@ -86,6 +86,16 @@ const payrollSchema = new mongoose.Schema({
     approvedAt: Date,
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     paidAt: Date,
+    paidBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    paymentMethod: {
+        type: String,
+        enum: ['cash', 'bank_transfer', 'cheque', 'card'],
+    },
+    bankAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'BankAccount' },
+    paymentReference: { type: String, trim: true },
+    bankName: { type: String, trim: true },
+    chequeNumber: { type: String, trim: true },
+    chequeDate: Date,
 
     notes: String,
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

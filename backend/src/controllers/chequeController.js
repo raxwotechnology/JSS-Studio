@@ -65,3 +65,24 @@ export const updateChequeStatus = asyncHandler(async (req, res) => {
 
     res.json({ success: true, data: cheque });
 });
+
+export const deleteCheque = asyncHandler(async (req, res) => {
+    const cheque = await Cheque.findById(req.params.id);
+    if (!cheque) {
+        res.status(404);
+        throw new Error('Cheque not found');
+    }
+
+    // Reverse bank balance if deleting a previously cleared cheque
+    if (cheque.status === 'cleared' && cheque.depositedBankAccountId) {
+        const bankAcc = await BankAccount.findById(cheque.depositedBankAccountId);
+        if (bankAcc) {
+            const reversal = cheque.direction === 'incoming' ? -cheque.amount : cheque.amount;
+            bankAcc.currentBalance = +(bankAcc.currentBalance + reversal).toFixed(2);
+            await bankAcc.save();
+        }
+    }
+
+    await cheque.deleteOne();
+    res.json({ success: true, message: 'Cheque deleted successfully' });
+});

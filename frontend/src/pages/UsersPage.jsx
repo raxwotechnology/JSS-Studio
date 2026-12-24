@@ -10,6 +10,7 @@ import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import UserFormModal from '../features/users/UserFormModal';
 import { useUsers, useDeleteUser } from '../features/users/useUsers';
 import { ROLES, getRoleConfig } from '../features/users/roleConfig';
@@ -148,19 +149,62 @@ export default function UsersPage() {
         return acc;
     }, {});
 
+    const exportSummary = [
+        { label: 'Total Staff', value: total },
+        { label: 'Active (shown)', value: activeCount },
+        { label: 'Inactive (shown)', value: inactiveCount },
+        { label: 'Admins (shown)', value: roleCounts.admin || 0 },
+    ];
+    const exportSections = [{
+        title: 'Staff Users',
+        headers: ['Name', 'Email', 'Phone', 'Role', 'Access Type', 'Status', 'Last Login', 'Added Date'],
+        rows: users.map((r) => [
+            `${r.firstName || ''} ${r.lastName || ''}`.trim(),
+            r.email || '',
+            r.phone || '—',
+            getRoleConfig(r.role).label,
+            r.useCustomAccess && r.role !== 'admin'
+                ? `Custom (${r.allowedModules?.length || 0} modules)`
+                : 'Default Role',
+            r.isActive ? 'Active' : 'Inactive',
+            r.lastLoginAt ? new Date(r.lastLoginAt).toLocaleDateString('en-LK') : 'Never',
+            r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-LK') : '—',
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader
                 title="Users"
                 description="Manage team members and their access levels"
                 actions={
-                    <Button variant="primary" onClick={() => { setEditing(null); setFocusAccess(false); setIsFormOpen(true); }}>
-                        <Plus size={16} className="mr-1.5" /> Add User
-                    </Button>
+                    <>
+                        <ReportExportButtons
+                            title="Staff & Users Report"
+                            subtitle={
+                                filters.role
+                                    ? `Role: ${getRoleConfig(filters.role).label}`
+                                    : filters.isActive === 'true'
+                                    ? 'Active Staff'
+                                    : filters.isActive === 'false'
+                                    ? 'Inactive Staff'
+                                    : 'All Staff'
+                            }
+                            filename="staff-users-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={users.length === 0}
+                            emptyMessage="No staff records to export"
+                        />
+                        <Button variant="primary" onClick={() => { setEditing(null); setFocusAccess(false); setIsFormOpen(true); }}>
+                            <Plus size={16} className="mr-1.5" /> Add User
+                        </Button>
+                    </>
                 }
             />
 
-            <div className="grid grid-cols-4 gap-4 mb-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                 <Card className="p-4">
                     <p className="text-sm text-gray-600">Total Users</p>
                     <p className="text-2xl font-semibold">{total}</p>

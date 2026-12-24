@@ -63,6 +63,13 @@ export const payrollApi = {
     process: async (data) => (await api.post('/payroll/process', data)).data,
     preview: async (data) => (await api.post('/payroll/preview', data)).data,
     approve: async (id) => (await api.patch(`/payroll/${id}/approve`)).data,
-    markPaid: async (id) => (await api.patch(`/payroll/${id}/mark-paid`)).data,
+    markPaid: async (idOrPayload, maybeData) => {
+        if (typeof idOrPayload === 'object' && idOrPayload !== null) {
+            return (await api.patch(`/payroll/${idOrPayload.id}/mark-paid`, idOrPayload.data || {})).data;
+        }
+        return (await api.patch(`/payroll/${idOrPayload}/mark-paid`, maybeData || {})).data;
+    },
+    getEpfEtf: async (params = {}) => (await api.get('/payroll/epf-etf', { params })).data,
+    getPayments: async (params = {}) => (await api.get('/payroll/payments', { params })).data,
     getPayslip: async (payrollId, employeeId) => (await api.get(`/payroll/${payrollId}/payslip/${employeeId}`)).data,
 };

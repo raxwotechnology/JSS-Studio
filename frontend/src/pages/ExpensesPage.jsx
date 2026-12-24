@@ -10,6 +10,7 @@ import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import ExpenseFormModal from '../features/expenses/ExpenseFormModal';
 import { expensesApi } from '../features/expenses/expensesApi';
 
@@ -127,15 +128,55 @@ export default function ExpensesPage() {
         }
     ];
 
+    const exportSummary = [
+        { label: 'Showing Expenses', value: expenses.length },
+        { label: 'Total Records', value: total },
+        { label: 'Total Amount (shown)', value: formatCurrency(totalAmount) },
+    ];
+    const exportSections = [{
+        title: 'Expenses',
+        headers: ['Expense #', 'Date', 'Category', 'Amount (LKR)', 'Payment Method', 'Bank / Ref', 'Description'],
+        rows: expenses.map((row) => [
+            row.expenseNumber || '',
+            row.date ? new Date(row.date).toLocaleDateString('en-LK') : '',
+            row.category || '',
+            Number(row.amount || 0).toFixed(2),
+            (row.paymentMethod || '').replace('_', ' '),
+            row.bankAccountId?.accountName
+                ? `${row.bankAccountId.accountName} (${row.bankAccountId.bankName})`
+                : row.chequeNumber
+                ? `CHQ: ${row.chequeNumber}`
+                : row.reference || '—',
+            row.description || '',
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader
                 title="Expenses"
                 description="Track operating expenses and cash drawer payouts"
                 actions={
-                    <Button variant="primary" onClick={() => setIsFormOpen(true)}>
-                        <Plus size={16} className="mr-1.5" /> Record Expense
-                    </Button>
+                    <>
+                        <ReportExportButtons
+                            title="Operating Expenses Report"
+                            subtitle={
+                                filters.startDate || filters.endDate
+                                    ? `${filters.startDate || 'Start'} to ${filters.endDate || 'Now'}`
+                                    : filters.category
+                                    ? `Category: ${filters.category}`
+                                    : 'All Expenses'
+                            }
+                            filename="expenses-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={expenses.length === 0}
+                        />
+                        <Button variant="primary" onClick={() => setIsFormOpen(true)}>
+                            <Plus size={16} className="mr-1.5" /> Record Expense
+                        </Button>
+                    </>
                 }
             />
 

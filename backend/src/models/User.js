@@ -74,6 +74,19 @@ const userSchema = new mongoose.Schema(
         lockedUntil: {
             type: Date,
         },
+        resetCodeHash: {
+            type: String,
+            select: false,
+        },
+        resetCodeExpiresAt: {
+            type: Date,
+            select: false,
+        },
+        resetCodeAttempts: {
+            type: Number,
+            default: 0,
+            select: false,
+        },
         createdBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'User',

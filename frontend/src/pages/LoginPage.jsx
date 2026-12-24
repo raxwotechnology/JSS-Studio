@@ -8,6 +8,8 @@ import {
     Mail,
     Lock,
     ArrowRight,
+    ArrowLeft,
+    KeyRound,
     ShoppingCart,
     Boxes,
     BarChart3
@@ -30,10 +32,18 @@ export default function LoginPage() {
     const logoUrl = companySettings.logoUrl || defaultLogo;
 
     const [showPassword, setShowPassword] = useState(false);
+    const [view, setView] = useState('login'); // 'login' | 'forgot' | 'reset'
     const [formData, setFormData] = useState({
         email: '',
         password: '',
     });
+    const [resetEmail, setResetEmail] = useState('');
+    const [resetCode, setResetCode] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [confirmNewPassword, setConfirmNewPassword] = useState('');
+    const [showNewPassword, setShowNewPassword] = useState(false);
+    const [sentToHint, setSentToHint] = useState('');
+    const [emailSentStatus, setEmailSentStatus] = useState(true);
 
     // Update browser title
     useEffect(() => {
@@ -61,6 +71,34 @@ export default function LoginPage() {
         },
     });
 
+    const forgotMutation = useMutation({
+        mutationFn: (email) => authApi.forgotPassword(email),
+        onSuccess: (res) => {
+            setSentToHint(res.sentTo || '');
+            setEmailSentStatus(res.emailSent !== false);
+            toast.success(res.message || 'Reset code sent!');
+            setView('reset');
+        },
+        onError: (err) => {
+            toast.error(err.response?.data?.message || 'Failed to send reset code');
+        },
+    });
+
+    const resetMutation = useMutation({
+        mutationFn: (payload) => authApi.resetPassword(payload),
+        onSuccess: (res) => {
+            toast.success(res.message || 'Password reset successfully!');
+            setFormData((prev) => ({ ...prev, email: resetEmail, password: '' }));
+            setResetCode('');
+            setNewPassword('');
+            setConfirmNewPassword('');
+            setView('login');
+        },
+        onError: (err) => {
+            toast.error(err.response?.data?.message || 'Failed to reset password');
+        },
+    });
+
     // If already logged in, redirect
     if (isAuthenticated) {
         const user = useAuthStore.getState().user;
@@ -80,6 +118,37 @@ export default function LoginPage() {
         loginMutation.mutate({
             email: formData.email.trim(),
             password: formData.password,
+        });
+    };
+
+    const handleForgotSubmit = (e) => {
+        e.preventDefault();
+        const target = (resetEmail || '').trim();
+        if (!target) {
+            toast.error('Please enter your account email address');
+            return;
+        }
+        forgotMutation.mutate(target);
+    };
+
+    const handleResetSubmit = (e) => {
+        e.preventDefault();
+        if (!resetCode.trim() || resetCode.trim().length !== 6) {
+            toast.error('Please enter the 6-digit verification code');
+            return;
+        }
+        if (newPassword.length < 8) {
+            toast.error('New password must be at least 8 characters');
+            return;
+        }
+        if (newPassword !== confirmNewPassword) {
+            toast.error('Passwords do not match');
+            return;
+        }
+        resetMutation.mutate({
+            email: resetEmail.trim(),
+            code: resetCode.trim(),
+            newPassword,
         });
     };
 
@@ -216,14 +285,19 @@ export default function LoginPage() {
                         {/* Title and Subtitle */}
                         <div className="mb-6">
                             <h2 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">
-                                Sign In
+                                {view === 'login' ? 'Sign In' : view === 'forgot' ? 'Forgot Password' : 'Reset Password'}
                             </h2>
                             <p className="text-xs md:text-sm text-gray-500 mt-1 font-normal">
-                                Enter your credentials to access your {companyName} account.
+                                {view === 'login'
+                                    ? `Enter your credentials to access your ${companyName} account.`
+                                    : view === 'forgot'
+                                    ? 'Enter your account email to receive a 6-digit verification code.'
+                                    : `Enter the 6-digit code sent to ${sentToHint || 'the recovery email'} and set a new password.`}
                             </p>
                         </div>
 
                         {/* ── SIGN IN FORM ── */}
+                        {view === 'login' && (
                         <form onSubmit={handleLoginSubmit} className="space-y-4">
                             <div>
                                 <label className="block text-xs font-medium text-gray-700 mb-1.5">
@@ -250,6 +324,16 @@ export default function LoginPage() {
                                     <label className="block text-xs font-medium text-gray-700">
                                         Password
                                     </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setResetEmail(formData.email || '');
+                                            setView('forgot');
+                                        }}
+                                        className="text-xs font-medium text-purple-600 hover:text-purple-800 hover:underline transition"
+                                    >
+                                        Forgot password?
+                                    </button>
                                 </div>
                                 <div className="relative">
                                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
@@ -295,6 +379,169 @@ export default function LoginPage() {
                                 </p>
                             </div>
                         </form>
+                        )}
+
+                        {/* ── FORGOT PASSWORD STEP 1: REQUEST CODE ── */}
+                        {view === 'forgot' && (
+                        <form onSubmit={handleForgotSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                                    Account Email Address
+                                </label>
+                                <div className="relative">
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+                                        <Mail size={17} strokeWidth={1.8} />
+                                    </div>
+                                    <input
+                                        type="email"
+                                        required
+                                        value={resetEmail}
+                                        onChange={(e) => setResetEmail(e.target.value)}
+                                        placeholder={`admin@${companyDomain}.com`}
+                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-normal focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-400"
+                                    />
+                                </div>
+                                <p className="text-[11px] text-gray-400 mt-1.5">
+                                    The 6-digit code will be sent to the recovery email configured in Settings.
+                                </p>
+                            </div>
+
+                            <button
+                                type="submit"
+                                disabled={forgotMutation.isPending}
+                                className="w-full py-3 px-6 rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600 text-white font-medium text-sm shadow-md shadow-purple-500/20 hover:opacity-95 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                            >
+                                {forgotMutation.isPending ? (
+                                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                ) : (
+                                    <>
+                                        <span>Send Reset Code</span>
+                                        <ArrowRight size={17} />
+                                    </>
+                                )}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setView('login')}
+                                className="w-full py-2 text-xs font-medium text-gray-600 hover:text-gray-900 flex items-center justify-center gap-1.5 transition"
+                            >
+                                <ArrowLeft size={14} /> Back to Sign In
+                            </button>
+                        </form>
+                        )}
+
+                        {/* ── FORGOT PASSWORD STEP 2: ENTER CODE & NEW PASSWORD ── */}
+                        {view === 'reset' && (
+                        <form onSubmit={handleResetSubmit} className="space-y-4">
+                            {!emailSentStatus && (
+                                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                                    Email (SMTP) is not configured yet in Settings. The 6-digit code was printed to the backend server console for now.
+                                </div>
+                            )}
+
+                            <div>
+                                <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                                    6-Digit Verification Code
+                                </label>
+                                <div className="relative">
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+                                        <KeyRound size={17} strokeWidth={1.8} />
+                                    </div>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={6}
+                                        required
+                                        value={resetCode}
+                                        onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                        placeholder="123456"
+                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-mono tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-300"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                                    New Password
+                                </label>
+                                <div className="relative">
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+                                        <Lock size={17} strokeWidth={1.8} />
+                                    </div>
+                                    <input
+                                        type={showNewPassword ? 'text' : 'password'}
+                                        required
+                                        minLength={8}
+                                        value={newPassword}
+                                        onChange={(e) => setNewPassword(e.target.value)}
+                                        placeholder="Min. 8 characters"
+                                        className="w-full pl-10 pr-10 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-400"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowNewPassword((v) => !v)}
+                                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                                    >
+                                        {showNewPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                                    Confirm New Password
+                                </label>
+                                <div className="relative">
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+                                        <Lock size={17} strokeWidth={1.8} />
+                                    </div>
+                                    <input
+                                        type={showNewPassword ? 'text' : 'password'}
+                                        required
+                                        minLength={8}
+                                        value={confirmNewPassword}
+                                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                                        placeholder="Re-enter new password"
+                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-400"
+                                    />
+                                </div>
+                            </div>
+
+                            <button
+                                type="submit"
+                                disabled={resetMutation.isPending}
+                                className="w-full py-3 px-6 rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600 text-white font-medium text-sm shadow-md shadow-purple-500/20 hover:opacity-95 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                            >
+                                {resetMutation.isPending ? (
+                                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                ) : (
+                                    <>
+                                        <span>Reset Password</span>
+                                        <ArrowRight size={17} />
+                                    </>
+                                )}
+                            </button>
+
+                            <div className="flex items-center justify-between pt-1 text-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => setView('login')}
+                                    className="font-medium text-gray-600 hover:text-gray-900 flex items-center gap-1"
+                                >
+                                    <ArrowLeft size={13} /> Back to Sign In
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={forgotMutation.isPending}
+                                    onClick={() => forgotMutation.mutate(resetEmail.trim())}
+                                    className="font-medium text-purple-600 hover:text-purple-800 hover:underline disabled:opacity-50"
+                                >
+                                    Resend Code
+                                </button>
+                            </div>
+                        </form>
+                        )}
 
                     </div>
                 </div>

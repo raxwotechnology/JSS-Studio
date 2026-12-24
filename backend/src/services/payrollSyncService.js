@@ -2,6 +2,7 @@ import Payroll from '../models/Payroll.js';
 import Employee from '../models/Employee.js';
 import Attendance from '../models/Attendance.js';
 import AttendancePolicy from '../models/AttendancePolicy.js';
+import LeavePolicy from '../models/LeavePolicy.js';
 import LeaveRequest from '../models/LeaveRequest.js';
 import Holiday from '../models/Holiday.js';
 import Loan from '../models/Loan.js';
@@ -43,6 +44,7 @@ export const getEmployeeMonthAttendance = async (employeeId, year, month) => {
     let daysAbsent = 0;
     let halfDays = 0;
     let lateDays = 0;
+    let totalLateMinutes = 0;
     let overtimeMinutes = 0;
 
     records.forEach((r) => {
@@ -52,6 +54,10 @@ export const getEmployeeMonthAttendance = async (employeeId, year, month) => {
             lateDays++;
         } else if (r.status === 'half_day') halfDays++;
         else if (r.status === 'absent') daysAbsent++;
+        if ((r.lateMinutes || 0) > 0) {
+            totalLateMinutes += r.lateMinutes || 0;
+            if (r.status === 'present') lateDays++;
+        }
         overtimeMinutes += r.overtimeMinutes || 0;
     });
 
@@ -77,6 +83,7 @@ export const getEmployeeMonthAttendance = async (employeeId, year, month) => {
         daysPresent: daysPresent + halfDays * 0.5,
         daysAbsent,
         lateDays,
+        totalLateMinutes,
         leaveDays,
         unpaidLeaveDays,
         overtimeHours: +(overtimeMinutes / 60).toFixed(2),
@@ -108,7 +115,7 @@ export const computeEmployeePayslipSnapshot = async ({
     const start = new Date(year, month - 1, 1);
     const end = new Date(year, month, 0, 23, 59, 59);
 
-    const [attendance, commission, loans, advances, approvedOvertime, policy] = await Promise.all([
+    const [attendance, commission, loans, advances, approvedOvertime, policy, leavePolicy] = await Promise.all([
         getEmployeeMonthAttendance(emp._id, year, month),
         getEmployeeCommission(emp.userId, year, month, emp.commissionRate || 0),
         Loan.find({
@@ -131,11 +138,52 @@ export const computeEmployeePayslipSnapshot = async ({
             status: 'approved',
             date: { $gte: start, $lte: end },
         }),
-        AttendancePolicy.findOne({
-            $or: [{ departmentId: emp.departmentId }, { isDefault: true }],
-            isActive: true,
-        }).sort({ departmentId: -1 }),
+        (async () =>
+            (await AttendancePolicy.findOne({ employeeId: emp._id, isActive: true })) ||
+            (await AttendancePolicy.findOne({ departmentId: emp.departmentId, employeeId: null, isActive: true })) ||
+            (await AttendancePolicy.findOne({ isDefault: true, isActive: true })))(),
+        (async () =>
+            (await LeavePolicy.findOne({ employeeId: emp._id, isActive: true })) ||
+            (await LeavePolicy.findOne({
+                departmentId: emp.departmentId,
+                employmentType: emp.employmentType,
+                isActive: true,
+            })) ||
+            (await LeavePolicy.findOne({ departmentId: emp.departmentId, employmentType: 'all', isActive: true })) ||
+            (await LeavePolicy.findOne({ employmentType: emp.employmentType, isActive: true })) ||
+            (await LeavePolicy.findOne({ isDefault: true, isActive: true })))(),
     ]);
+
+    // Apply LeavePolicy excessLeaveDeduction for approved leaves exceeding annual quota
+    let excessUnpaidDays = 0;
+    if (leavePolicy?.excessLeaveDeduction) {
+        const yearStart = new Date(year, 0, 1);
+        const yearLeaves = await LeaveRequest.find({
+            employeeId: emp._id,
+            status: 'approved',
+            fromDate: { $gte: yearStart, $lte: end },
+            leaveType: { $in: ['annual', 'sick', 'casual'] },
+        }).sort({ fromDate: 1 });
+
+        const usedByType = { annual: 0, sick: 0, casual: 0 };
+        for (const lv of yearLeaves) {
+            const quota = Number(leavePolicy.quotas?.[lv.leaveType] ?? 0);
+            const prevUsed = usedByType[lv.leaveType] || 0;
+            const days = Number(lv.numberOfDays ?? (lv.isHalfDay ? 0.5 : 1));
+            usedByType[lv.leaveType] = prevUsed + days;
+
+            // Count excess days only for leaves overlapping the current payroll month
+            const lFrom = new Date(Math.max(lv.fromDate, start));
+            const lTo = new Date(Math.min(lv.toDate, end));
+            if (lTo >= lFrom && usedByType[lv.leaveType] > quota) {
+                const overlapDays = Math.max(0, Math.floor((lTo - lFrom) / (1000 * 60 * 60 * 24)) + 1);
+                const actualOverlap = lv.isHalfDay ? Math.min(0.5, overlapDays) : overlapDays;
+                const excessTotal = usedByType[lv.leaveType] - Math.max(prevUsed, quota);
+                excessUnpaidDays += Math.min(actualOverlap, excessTotal);
+            }
+        }
+    }
+    const totalUnpaidLeaveDays = +(attendance.unpaidLeaveDays + excessUnpaidDays).toFixed(2);
 
     const structureEarnings = [];
     if (emp.salaryStructureId?.components) {
@@ -201,12 +249,28 @@ export const computeEmployeePayslipSnapshot = async ({
         }
     }
 
-    if (policy?.latePenaltyDeductionPerDay > 0 && attendance.lateDays > 0) {
+    const expectedDailyHours = Math.max(0.5, Number(policy?.expectedDailyHours ?? 8));
+    const basicHourlyRate = emp.basicSalary / (Math.max(1, workingDays) * expectedDailyHours);
+
+    // Late arrival deduction (proportional by late minutes OR fixed per late day)
+    const lateDeductionType = policy?.lateDeductionType
+        || (policy?.latePenaltyDeductionPerDay > 0 ? 'per_day' : 'proportional');
+
+    if (lateDeductionType === 'per_day' && policy?.latePenaltyDeductionPerDay > 0 && attendance.lateDays > 0) {
         otherDeductions.push({
             name: `Late Penalty (${attendance.lateDays}d)`,
             amount: +(policy.latePenaltyDeductionPerDay * attendance.lateDays).toFixed(2),
             type: 'late_penalty',
         });
+    } else if (lateDeductionType === 'proportional' && attendance.totalLateMinutes > 0) {
+        const lateDeduction = +((basicHourlyRate / 60) * attendance.totalLateMinutes).toFixed(2);
+        if (lateDeduction > 0) {
+            otherDeductions.push({
+                name: `Late Deduction (${attendance.totalLateMinutes} min)`,
+                amount: lateDeduction,
+                type: 'late_penalty',
+            });
+        }
     }
 
     if (policy?.absentDeductionPerDay > 0 && attendance.daysAbsent > 0) {
@@ -217,6 +281,19 @@ export const computeEmployeePayslipSnapshot = async ({
         });
     }
 
+    // Automatic OT rate from AttendancePolicy (explicit param > fixed policy rate > basic hourly × multiplier)
+    let effectiveOvertimeRate = 0;
+    if (Number(overtimeRatePerHour) > 0) {
+        effectiveOvertimeRate = Number(overtimeRatePerHour);
+    } else if (policy?.overtimeEligible !== false) {
+        if (Number(policy?.overtimeRatePerHour) > 0) {
+            effectiveOvertimeRate = Number(policy.overtimeRatePerHour);
+        } else {
+            const mult = Number(policy?.overtimeRateMultiplier ?? 1.5);
+            effectiveOvertimeRate = +(basicHourlyRate * mult).toFixed(2);
+        }
+    }
+
     const calc = calculatePayslip({
         basicSalary: emp.basicSalary,
         earnings: structureEarnings,
@@ -224,10 +301,10 @@ export const computeEmployeePayslipSnapshot = async ({
         attendance: {
             workingDays,
             daysPresent: attendance.daysPresent,
-            unpaidLeaveDays: attendance.unpaidLeaveDays,
+            unpaidLeaveDays: totalUnpaidLeaveDays,
             overtimeHours: attendance.overtimeHours,
         },
-        overtimeRate: overtimeRatePerHour,
+        overtimeRate: effectiveOvertimeRate,
     });
 
     const epfEnabled = emp.epfEtfEnrolled !== false;
@@ -243,7 +320,7 @@ export const computeEmployeePayslipSnapshot = async ({
         daysPresent: attendance.daysPresent,
         daysAbsent: attendance.daysAbsent,
         leaveDays: attendance.leaveDays,
-        unpaidLeaveDays: attendance.unpaidLeaveDays,
+        unpaidLeaveDays: totalUnpaidLeaveDays,
         overtimeHours: attendance.overtimeHours,
         basicSalary: emp.basicSalary,
         earnings: calc.earnings,

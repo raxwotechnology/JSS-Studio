@@ -1,6 +1,7 @@
 import asyncHandler from 'express-async-handler';
 import CompanySettings from '../models/CompanySettings.js';
 import { getEnvSmsConfig } from '../services/smsService.js';
+import { getEnvEmailConfig } from '../services/emailService.js';
 
 /**
  * GET /api/settings/company
@@ -115,6 +116,76 @@ export const updateSmsSettings = asyncHandler(async (req, res) => {
             smsUserId: settings.smsUserId,
             smsApiKey: settings.smsApiKey,
             smsSenderId: settings.smsSenderId,
+        },
+    });
+});
+
+/**
+ * GET /api/settings/email
+ * Protected: Get password reset recovery email & SMTP configuration
+ */
+export const getEmailSettings = asyncHandler(async (req, res) => {
+    let settings = await CompanySettings.findOne().select('+smtpUser +smtpPass');
+    if (!settings) {
+        settings = await CompanySettings.create({
+            companyName: 'New Gunasinghe Hardware',
+            email: 'gunasinghehardware@gmail.com',
+            tagline: 'HARDWARE & WHOLESALE MANAGEMENT',
+        });
+        settings = await CompanySettings.findById(settings._id).select('+smtpUser +smtpPass');
+    }
+
+    const env = getEnvEmailConfig();
+    res.status(200).json({
+        success: true,
+        data: {
+            passwordResetEmail: env.resetEmail || settings.passwordResetEmail || '',
+            smtpEnabled: Boolean(settings.smtpEnabled),
+            smtpHost: env.host || settings.smtpHost || 'smtp.gmail.com',
+            smtpPort: env.port || settings.smtpPort || 587,
+            smtpUser: env.user || settings.smtpUser || '',
+            hasSmtpPass: Boolean(env.pass || settings.smtpPass),
+            smtpFrom: env.from || settings.smtpFrom || '',
+        },
+    });
+});
+
+/**
+ * PUT /api/settings/email
+ * Protected: Update password reset recovery email & SMTP configuration
+ */
+export const updateEmailSettings = asyncHandler(async (req, res) => {
+    let settings = await CompanySettings.findOne().select('+smtpUser +smtpPass');
+    if (!settings) settings = new CompanySettings();
+
+    const { passwordResetEmail, smtpEnabled, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom } = req.body;
+
+    if (passwordResetEmail !== undefined) {
+        settings.passwordResetEmail = String(passwordResetEmail || '').trim().toLowerCase();
+    }
+    if (smtpEnabled !== undefined) settings.smtpEnabled = Boolean(smtpEnabled);
+    if (smtpHost !== undefined) settings.smtpHost = String(smtpHost || 'smtp.gmail.com').trim();
+    if (smtpPort !== undefined) settings.smtpPort = Number(smtpPort) || 587;
+    if (smtpUser !== undefined) settings.smtpUser = String(smtpUser || '').trim();
+    // Only overwrite stored password if user entered a non-empty new password
+    if (smtpPass !== undefined && String(smtpPass).trim() !== '') {
+        settings.smtpPass = String(smtpPass).trim();
+    }
+    if (smtpFrom !== undefined) settings.smtpFrom = String(smtpFrom || '').trim();
+
+    await settings.save();
+
+    res.status(200).json({
+        success: true,
+        message: 'Password reset & email settings saved successfully',
+        data: {
+            passwordResetEmail: settings.passwordResetEmail,
+            smtpEnabled: settings.smtpEnabled,
+            smtpHost: settings.smtpHost,
+            smtpPort: settings.smtpPort,
+            smtpUser: settings.smtpUser,
+            hasSmtpPass: Boolean(settings.smtpPass),
+            smtpFrom: settings.smtpFrom,
         },
     });
 });

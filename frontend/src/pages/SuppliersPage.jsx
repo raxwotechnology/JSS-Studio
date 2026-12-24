@@ -10,6 +10,7 @@ import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import SupplierFormModal from '../features/suppliers/SupplierFormModal';
 import SupplierViewModal from '../features/suppliers/SupplierViewModal';
 import SupplierPayModal from '../features/suppliers/SupplierPayModal';
@@ -228,23 +229,61 @@ export default function SuppliersPage() {
         },
     ];
 
+    const exportSummary = [
+        { label: 'Showing Suppliers', value: suppliers.length },
+        { label: 'Total Suppliers', value: total },
+        {
+            label: 'Total Outstanding (shown)',
+            value: `LKR ${formatMoney(suppliers.reduce((s, r) => s + (r.outstanding ?? r.outstandingSummary?.outstanding ?? 0), 0))}`,
+        },
+    ];
+    const exportSections = [{
+        title: 'Suppliers',
+        headers: ['Supplier', 'Category', 'Contact', 'Phone', 'Email', 'Address', 'Outstanding (LKR)', 'Status'],
+        rows: suppliers.map((r) => {
+            const addr = r.billingAddress;
+            const addrText = [addr?.line1, addr?.line2, addr?.city, addr?.postalCode].filter(Boolean).join(', ');
+            return [
+                r.displayName || '',
+                categoryLabels[r.category] || r.category || '',
+                r.primaryContact?.name || '',
+                r.primaryContact?.phone || r.primaryContact?.mobile || '',
+                r.primaryContact?.email || '',
+                addrText,
+                Number(r.outstanding ?? r.outstandingSummary?.outstanding ?? 0).toFixed(2),
+                r.status || '',
+            ];
+        }),
+    }];
+
     return (
         <div>
             <PageHeader
                 title="Suppliers"
                 description="Manage your suppliers and outstanding balances"
                 actions={
-                    canManage && (
-                        <Button
-                            variant="primary"
-                            onClick={() => {
-                                setEditing(null);
-                                setIsFormOpen(true);
-                            }}
-                        >
-                            <Plus size={16} className="mr-1.5" /> Add Supplier
-                        </Button>
-                    )
+                    <>
+                        <ReportExportButtons
+                            title="Suppliers & Outstanding Report"
+                            subtitle={filters.status ? `Status: ${filters.status}` : 'All Suppliers'}
+                            filename="suppliers-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={suppliers.length === 0}
+                        />
+                        {canManage && (
+                            <Button
+                                variant="primary"
+                                onClick={() => {
+                                    setEditing(null);
+                                    setIsFormOpen(true);
+                                }}
+                            >
+                                <Plus size={16} className="mr-1.5" /> Add Supplier
+                            </Button>
+                        )}
+                    </>
                 }
             />
 

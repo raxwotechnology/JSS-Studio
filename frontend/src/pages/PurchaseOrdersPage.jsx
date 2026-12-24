@@ -10,6 +10,7 @@ import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { usePurchaseOrders, useDeletePurchaseOrder } from '../features/purchaseOrders/usePurchaseOrders';
 import { useAuthStore } from '../store/authStore';
 
@@ -93,14 +94,47 @@ export default function PurchaseOrdersPage() {
         },
     ];
 
+    const exportSummary = [
+        { label: 'POs (shown)', value: orders.length },
+        { label: 'Total POs', value: total },
+        { label: 'Total Value (shown)', value: fmt(orders.reduce((s, o) => s + (o.grandTotal || 0), 0)) },
+    ];
+    const exportSections = [{
+        title: 'Purchase Orders',
+        headers: ['PO #', 'Date', 'Supplier', 'Deliver To', 'Items', 'Total (LKR)', 'Received (%)', 'Status'],
+        rows: orders.map((r) => [
+            r.poNumber || '',
+            r.poDate ? fmtDate(r.poDate) : '',
+            r.supplierSnapshot?.name || '',
+            r.deliverTo?.warehouseName || '—',
+            r.items?.length || 0,
+            Number(r.grandTotal || 0).toFixed(2),
+            Math.round(r.receiptCompletionPercent || 0),
+            (r.status || '').replace('_', ' '),
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader title="Purchase Orders" description="Buy stock from suppliers"
-                actions={canCreate && (
-                    <Button variant="primary" onClick={() => navigate('/purchase-orders/new')}>
-                        <Plus size={16} className="mr-1.5" /> New PO
-                    </Button>
-                )} />
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Purchase Orders Report"
+                            subtitle={filters.status ? `Status: ${filters.status.replace('_', ' ')}` : 'All Statuses'}
+                            filename="purchase-orders-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={orders.length === 0}
+                        />
+                        {canCreate && (
+                            <Button variant="primary" onClick={() => navigate('/purchase-orders/new')}>
+                                <Plus size={16} className="mr-1.5" /> New PO
+                            </Button>
+                        )}
+                    </>
+                } />
 
             <Card>
                 <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3">

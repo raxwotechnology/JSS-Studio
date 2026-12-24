@@ -115,10 +115,16 @@ const menuItems = [
             { label: 'Designations', path: '/designations' },
             { label: 'Shifts', path: '/shifts' },
             { label: 'Attendance', path: '/attendance' },
+            { label: 'Attendance Policies', path: '/attendance-policies' },
             { label: 'Leave Requests', path: '/leaves' },
+            { label: 'Leave Policies', path: '/leave-policies' },
             { label: 'Holidays', path: '/holidays' },
             { label: 'Salary Structures', path: '/salary-structures' },
+            { label: 'Loans', path: '/loans' },
+            { label: 'Salary Advances', path: '/advances' },
+            { label: 'EPF / ETF', path: '/epf-etf' },
             { label: 'Payroll Management', path: '/payroll' },
+            { label: 'Payroll Payments', path: '/payroll-payments' },
         ],
     },
     {
@@ -329,7 +335,7 @@ export default function Sidebar({ user, userRole, isOpen, onClose }) {
                                     ) : (
                                         <NavLink
                                             to={item.path}
-                                            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all group relative ${location.pathname === item.path
+                                            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all group relative focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${location.pathname === item.path
                                                     ? 'bg-gray-100 text-gray-900'
                                                     : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                                                 }`}
@@ -349,8 +355,8 @@ export default function Sidebar({ user, userRole, isOpen, onClose }) {
                                                     key={child.path}
                                                     to={child.path}
                                                     className={({ isActive }) =>
-                                                        `block px-4 py-2 text-sm font-medium rounded-lg transition-all ${isActive
-                                                            ? 'text-indigo-600'
+                                                        `block px-4 py-2 text-sm font-medium rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${isActive
+                                                            ? 'text-indigo-600 bg-indigo-50/70'
                                                             : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
                                                         }`
                                                     }

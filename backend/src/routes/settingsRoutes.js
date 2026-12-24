@@ -4,6 +4,8 @@ import {
     updateCompanySettings,
     getSmsSettings,
     updateSmsSettings,
+    getEmailSettings,
+    updateEmailSettings,
 } from '../controllers/settingsController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 
@@ -18,5 +20,10 @@ router.route('/company')
 router.route('/sms')
     .get(protect, authorize('admin', 'manager'), getSmsSettings)
     .put(protect, authorize('admin', 'manager'), updateSmsSettings);
+
+// Protected Password Reset & Email (SMTP) settings
+router.route('/email')
+    .get(protect, authorize('admin', 'manager'), getEmailSettings)
+    .put(protect, authorize('admin', 'manager'), updateEmailSettings);
 
 export default router;

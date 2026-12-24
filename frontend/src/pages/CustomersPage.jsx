@@ -10,6 +10,7 @@ import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import CustomerFormModal from '../features/customers/CustomerFormModal';
 import CustomerViewModal from '../features/customers/CustomerViewModal';
 import {
@@ -257,17 +258,57 @@ export default function CustomersPage() {
         setIsFormOpen(false); setEditing(null);
     };
 
+    const exportSummary = [
+        { label: 'Showing Customers', value: customers.length },
+        { label: 'Total Customers', value: total },
+        {
+            label: 'Total Outstanding (shown)',
+            value: `LKR ${formatMoney(customers.reduce((s, c) => s + (c.creditStatus?.currentBalance || 0), 0))}`,
+        },
+    ];
+    const exportSections = [{
+        title: 'Customers',
+        headers: ['Customer', 'Contact', 'Phone', 'Email', 'Address', 'Branch', 'Registered', 'Last Visit', 'Outstanding (LKR)', 'Status'],
+        rows: customers.map((r) => {
+            const addr = r.billingAddress;
+            const addrText = [addr?.line1, addr?.line2, addr?.city, addr?.postalCode].filter(Boolean).join(', ');
+            return [
+                r.displayName || '',
+                r.primaryContact?.name || '',
+                r.primaryContact?.phone || r.primaryContact?.mobile || '',
+                r.primaryContact?.email || '',
+                addrText,
+                r.branchId?.name || '',
+                formatDate(r.createdAt) || '',
+                formatDate(getLastVisitDate(r)) || '',
+                Number(r.creditStatus?.currentBalance || 0).toFixed(2),
+                r.status || '',
+            ];
+        }),
+    }];
+
     return (
         <div>
             <PageHeader
                 title="Customers"
                 description="Manage your wholesale customers"
                 actions={
-                    canManage && (
-                        <Button variant="primary" onClick={() => setIsFormOpen(true)}>
-                            <Plus size={16} className="mr-1.5" /> Add Customer
-                        </Button>
-                    )
+                    <>
+                        <ReportExportButtons
+                            title="Customers Report"
+                            subtitle={filters.status ? `Status: ${filters.status}` : 'All Customers'}
+                            filename="customers-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={customers.length === 0}
+                        />
+                        {canManage && (
+                            <Button variant="primary" onClick={() => setIsFormOpen(true)}>
+                                <Plus size={16} className="mr-1.5" /> Add Customer
+                            </Button>
+                        )}
+                    </>
                 }
             />
 

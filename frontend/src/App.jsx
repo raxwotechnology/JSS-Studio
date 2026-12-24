@@ -68,12 +68,18 @@ import DepartmentsPage from './pages/DepartmentsPage';
 import DesignationsPage from './pages/DesignationsPage';
 import ShiftsPage from './pages/ShiftsPage';
 import AttendancePage from './pages/AttendancePage';
+import AttendancePoliciesPage from './pages/AttendancePoliciesPage';
 import LeaveRequestsPage from './pages/LeaveRequestsPage';
+import LeavePoliciesPage from './pages/LeavePoliciesPage';
 import HolidaysPage from './pages/HolidaysPage';
 import SalaryStructuresPage from './pages/SalaryStructuresPage';
 import PayrollsPage from './pages/PayrollsPage';
 import PayrollDetailPage from './pages/PayrollDetailPage';
 import PayslipDetailPage from './pages/PayslipDetailPage';
+import LoansPage from './pages/LoansPage';
+import AdvancesPage from './pages/AdvancesPage';
+import EpfEtfPage from './pages/EpfEtfPage';
+import PayrollPaymentsPage from './pages/PayrollPaymentsPage';
 
 import ReportsPage from './pages/ReportsPage';
 import FinancialReportPage from './pages/FinancialReportPage';
@@ -195,9 +201,15 @@ function App() {
         <Route path="/designations" element={<DesignationsPage />} />
         <Route path="/shifts" element={<ShiftsPage />} />
         <Route path="/attendance" element={<AttendancePage />} />
+        <Route path="/attendance-policies" element={<AttendancePoliciesPage />} />
         <Route path="/leaves" element={<LeaveRequestsPage />} />
+        <Route path="/leave-policies" element={<LeavePoliciesPage />} />
         <Route path="/holidays" element={<HolidaysPage />} />
         <Route path="/salary-structures" element={<SalaryStructuresPage />} />
+        <Route path="/loans" element={<LoansPage />} />
+        <Route path="/advances" element={<AdvancesPage />} />
+        <Route path="/epf-etf" element={<EpfEtfPage />} />
+        <Route path="/payroll-payments" element={<PayrollPaymentsPage />} />
         <Route path="/payroll" element={<PayrollsPage />} />
         <Route path="/payroll/:id" element={<PayrollDetailPage />} />
         <Route path="/payroll/:payrollId/payslip/:employeeId" element={<PayslipDetailPage />} />

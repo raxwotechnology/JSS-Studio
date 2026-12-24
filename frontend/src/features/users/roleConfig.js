@@ -51,7 +51,7 @@ export const ACCESS_MODULES = [
         key: 'hr',
         label: 'HR & Payroll',
         description: 'Employees, Attendance, Leave, Shifts, Payroll',
-        prefixes: ['/my-portal', '/team', '/hr-operations', '/employees', '/departments', '/designations', '/shifts', '/attendance', '/leaves', '/holidays', '/salary-structures', '/payroll'],
+        prefixes: ['/my-portal', '/team', '/hr-operations', '/employees', '/departments', '/designations', '/shifts', '/attendance', '/attendance-policies', '/leaves', '/leave-policies', '/holidays', '/salary-structures', '/loans', '/advances', '/epf-etf', '/payroll', '/payroll-payments'],
     },
     {
         key: 'analytics',

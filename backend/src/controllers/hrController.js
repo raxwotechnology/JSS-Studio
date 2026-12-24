@@ -4,9 +4,21 @@ import Designation from '../models/Designation.js';
 import Employee from '../models/Employee.js';
 import Shift from '../models/Shift.js';
 import Attendance from '../models/Attendance.js';
+import AttendancePolicy from '../models/AttendancePolicy.js';
 import LeaveRequest from '../models/LeaveRequest.js';
 import Holiday from '../models/Holiday.js';
 import SalaryStructure from '../models/SalaryStructure.js';
+import { computeAttendanceHours } from '../utils/attendanceHours.js';
+import { triggerPayrollSync } from '../services/payrollSyncService.js';
+
+const getPolicyForEmployeeAttendance = async (emp) => {
+    if (!emp) return AttendancePolicy.findOne({ isDefault: true, isActive: true });
+    return (
+        (await AttendancePolicy.findOne({ employeeId: emp._id, isActive: true })) ||
+        (await AttendancePolicy.findOne({ departmentId: emp.departmentId, employeeId: null, isActive: true })) ||
+        (await AttendancePolicy.findOne({ isDefault: true, isActive: true }))
+    );
+};
 
 // ============================================================
 // DEPARTMENTS
@@ -239,13 +251,34 @@ export const markAttendance = asyncHandler(async (req, res) => {
         });
     }
 
-    // Calculate worked minutes
-    if (att.checkInTime && att.checkOutTime) {
-        const diff = (new Date(att.checkOutTime) - new Date(att.checkInTime)) / 60000;
-        att.totalWorkedMinutes = Math.max(0, Math.floor(diff));
+    const policy = await getPolicyForEmployeeAttendance(emp);
+
+    // Auto-compute late, worked, and OT minutes from AttendancePolicy
+    if (att.checkInTime && !['absent', 'leave', 'holiday', 'weekend'].includes(att.status)) {
+        const calc = computeAttendanceHours({
+            checkInTime: att.checkInTime,
+            checkOutTime: att.checkOutTime,
+            breakTimes: att.breakTimes,
+            policy,
+        });
+        att.breakMinutes = calc.breakMinutes;
+        if (lateMinutes === undefined) att.lateMinutes = calc.lateMinutes;
+        if (att.checkOutTime) {
+            att.totalWorkedMinutes = calc.totalWorkedMinutes;
+            att.missingHours = calc.missingHours;
+            if (overtimeMinutes === undefined) att.overtimeMinutes = calc.overtimeMinutes;
+            const halfDayMin = (policy?.halfDayThresholdHours ?? 4) * 60;
+            if (['present', 'late'].includes(att.status) && calc.totalWorkedMinutes < halfDayMin) {
+                att.status = 'half_day';
+            }
+        }
+        if (att.status === 'present' && att.lateMinutes > 0) {
+            att.status = 'late';
+        }
     }
 
     await att.save();
+    await triggerPayrollSync(attendanceDate.getFullYear(), attendanceDate.getMonth() + 1);
     res.status(201).json({ success: true, data: att });
 });
 
@@ -324,18 +357,42 @@ export const bulkMarkAttendance = asyncHandler(async (req, res) => {
         att.status = r.status || 'present';
         att.checkInTime = r.checkInTime;
         att.checkOutTime = r.checkOutTime;
-        att.lateMinutes = r.lateMinutes || 0;
-        att.overtimeMinutes = r.overtimeMinutes || 0;
         att.notes = r.notes;
 
-        if (att.checkInTime && att.checkOutTime) {
-            const diff = (new Date(att.checkOutTime) - new Date(att.checkInTime)) / 60000;
-            att.totalWorkedMinutes = Math.max(0, Math.floor(diff));
+        const policy = await getPolicyForEmployeeAttendance(emp);
+        if (att.checkInTime && !['absent', 'leave', 'holiday', 'weekend'].includes(att.status)) {
+            const calc = computeAttendanceHours({
+                checkInTime: att.checkInTime,
+                checkOutTime: att.checkOutTime,
+                breakTimes: att.breakTimes,
+                policy,
+            });
+            att.breakMinutes = calc.breakMinutes;
+            att.lateMinutes = r.lateMinutes !== undefined ? Number(r.lateMinutes) : calc.lateMinutes;
+            if (att.checkOutTime) {
+                att.totalWorkedMinutes = calc.totalWorkedMinutes;
+                att.missingHours = calc.missingHours;
+                att.overtimeMinutes = r.overtimeMinutes !== undefined ? Number(r.overtimeMinutes) : calc.overtimeMinutes;
+                const halfDayMin = (policy?.halfDayThresholdHours ?? 4) * 60;
+                if (['present', 'late'].includes(att.status) && calc.totalWorkedMinutes < halfDayMin) {
+                    att.status = 'half_day';
+                }
+            } else {
+                att.overtimeMinutes = r.overtimeMinutes || 0;
+            }
+            if (att.status === 'present' && att.lateMinutes > 0) {
+                att.status = 'late';
+            }
+        } else {
+            att.lateMinutes = r.lateMinutes || 0;
+            att.overtimeMinutes = r.overtimeMinutes || 0;
+            att.totalWorkedMinutes = 0;
         }
         await att.save();
         results.push(att);
     }
 
+    await triggerPayrollSync(attendanceDate.getFullYear(), attendanceDate.getMonth() + 1);
     res.json({ success: true, count: results.length, data: results });
 });
 
@@ -427,6 +484,9 @@ export const approveLeaveRequest = asyncHandler(async (req, res) => {
         await emp.save();
     }
 
+    const from = new Date(leave.fromDate);
+    await triggerPayrollSync(from.getFullYear(), from.getMonth() + 1);
+
     res.json({ success: true, data: leave });
 });
 
@@ -462,6 +522,8 @@ export const cancelLeaveRequest = asyncHandler(async (req, res) => {
             emp.leaveBalances[leave.leaveType] = current + leave.numberOfDays;
             await emp.save();
         }
+        const from = new Date(leave.fromDate);
+        await triggerPayrollSync(from.getFullYear(), from.getMonth() + 1);
     }
 
     res.json({ success: true, data: leave });

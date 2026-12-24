@@ -15,7 +15,16 @@ const companySettingsSchema = new mongoose.Schema({
     smsBaseUrl: { type: String, default: 'https://smslenz.lk/api', trim: true },
     smsUserId: { type: String, default: '', trim: true, select: false },
     smsApiKey: { type: String, default: '', trim: true, select: false },
-    smsSenderId: { type: String, default: '', trim: true }
+    smsSenderId: { type: String, default: '', trim: true },
+
+    // Password reset recovery email & SMTP configuration
+    passwordResetEmail: { type: String, default: '', trim: true, lowercase: true },
+    smtpEnabled: { type: Boolean, default: false },
+    smtpHost: { type: String, default: 'smtp.gmail.com', trim: true },
+    smtpPort: { type: Number, default: 587 },
+    smtpUser: { type: String, default: '', trim: true, select: false },
+    smtpPass: { type: String, default: '', trim: true, select: false },
+    smtpFrom: { type: String, default: '', trim: true },
 }, { timestamps: true });
 
 const CompanySettings = mongoose.model('CompanySettings', companySettingsSchema);

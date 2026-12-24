@@ -10,6 +10,7 @@ import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useEmployees, useDepartments } from '../features/hr/useHr';
 
 const statusVariant = {
@@ -54,12 +55,46 @@ export default function EmployeesPage() {
         },
     ];
 
+    const exportSummary = [
+        { label: 'Total Employees (shown)', value: employees.length },
+        { label: 'Total Records', value: data?.total ?? employees.length },
+        { label: 'Active (shown)', value: employees.filter((e) => e.status === 'active').length },
+    ];
+    const exportSections = [{
+        title: 'Employees',
+        headers: ['Code', 'Name', 'Email', 'Phone', 'Department', 'Designation', 'Type', 'Joined', 'Status'],
+        rows: employees.map((e) => [
+            e.employeeCode || '',
+            `${e.firstName || ''} ${e.lastName || ''}`.trim(),
+            e.email || '',
+            e.phone || '',
+            e.departmentId?.name || '',
+            e.designationId?.name || '',
+            (e.employmentType || '').replace(/_/g, ' '),
+            e.dateOfJoining ? new Date(e.dateOfJoining).toLocaleDateString('en-LK') : '',
+            (e.status || '').replace(/_/g, ' '),
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader title="Employees" description="All team members and their employment details"
-                actions={<Button variant="primary" onClick={() => navigate('/employees/new')}>
-                    <Plus size={16} className="mr-1.5" /> Add Employee
-                </Button>} />
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Employee Directory Report"
+                            subtitle={filters.status ? `Status: ${filters.status.replace(/_/g, ' ')}` : 'All Statuses'}
+                            filename="employees-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={employees.length === 0}
+                        />
+                        <Button variant="primary" onClick={() => navigate('/employees/new')}>
+                            <Plus size={16} className="mr-1.5" /> Add Employee
+                        </Button>
+                    </>
+                } />
 
             <Card>
                 <div className="p-4 border-b flex gap-3">

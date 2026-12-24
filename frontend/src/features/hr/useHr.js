@@ -69,8 +69,15 @@ export const useProcessPayroll = () => { const qc = useQueryClient(); return use
 export const usePayrollActions = () => {
     const qc = useQueryClient();
     return {
-        approve: useMutation({ mutationFn: payrollApi.approve, onSuccess: () => { invalidate(qc, ['payrolls', 'payroll'])(); toast.success('Approved'); }, onError: onErr }),
-        markPaid: useMutation({ mutationFn: payrollApi.markPaid, onSuccess: () => { invalidate(qc, ['payrolls', 'payroll'])(); toast.success('Marked as paid'); }, onError: onErr }),
+        approve: useMutation({ mutationFn: payrollApi.approve, onSuccess: () => { invalidate(qc, ['payrolls', 'payroll', 'epf-etf'])(); toast.success('Approved'); }, onError: onErr }),
+        markPaid: useMutation({
+            mutationFn: payrollApi.markPaid,
+            onSuccess: () => {
+                invalidate(qc, ['payrolls', 'payroll', 'payroll-payments', 'epf-etf', 'hr-loans', 'hr-advances', 'bank-accounts', 'expenses'])();
+                toast.success('Payroll paid & synced with Loans, Advances & Expenses');
+            },
+            onError: onErr,
+        }),
     };
 };
 export const usePayslip = (payrollId, employeeId) => useQuery({

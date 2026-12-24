@@ -35,3 +35,21 @@ export const useUpdateSmsSettings = () => {
         },
     });
 };
+
+export const useEmailSettings = (enabled = true) => {
+    return useQuery({
+        queryKey: ['email-settings'],
+        queryFn: settingsApi.getEmailSettings,
+        enabled,
+    });
+};
+
+export const useUpdateEmailSettings = () => {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: settingsApi.updateEmailSettings,
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ['email-settings'] });
+        },
+    });
+};

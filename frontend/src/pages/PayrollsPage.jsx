@@ -12,6 +12,7 @@ import Modal from '../components/ui/Modal';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import EmptyState from '../components/ui/EmptyState';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { usePayrolls, useProcessPayroll } from '../features/hr/useHr';
 
 const months = [
@@ -67,12 +68,45 @@ export default function PayrollsPage() {
         },
     ];
 
+    const exportSummary = [
+        { label: 'Year', value: year },
+        { label: 'Payroll Runs', value: payrolls.length },
+        { label: 'Total Gross', value: fmt(payrolls.reduce((s, p) => s + (p.totalGrossEarnings || 0), 0)) },
+        { label: 'Total Net Pay', value: fmt(payrolls.reduce((s, p) => s + (p.totalNetPay || 0), 0)) },
+    ];
+    const exportSections = [{
+        title: `Payroll Summary ${year}`,
+        headers: ['Ref #', 'Period', 'Employees', 'Gross (LKR)', 'Deductions (LKR)', 'Net Pay (LKR)', 'Status'],
+        rows: payrolls.map((p) => [
+            p.payrollNumber || '',
+            `${months[p.periodMonth - 1]?.label || p.periodMonth} ${p.periodYear}`,
+            p.totalEmployees || 0,
+            Number(p.totalGrossEarnings || 0).toFixed(2),
+            Number(p.totalDeductions || 0).toFixed(2),
+            Number(p.totalNetPay || 0).toFixed(2),
+            p.status || '',
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader title="Payroll" description="Monthly payroll processing"
-                actions={<Button variant="primary" onClick={() => setIsProcessOpen(true)}>
-                    <Play size={16} className="mr-1.5" /> Process Payroll
-                </Button>} />
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Payroll Summary Report"
+                            subtitle={`Year ${year}`}
+                            filename={`payroll-summary-${year}`}
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={payrolls.length === 0}
+                        />
+                        <Button variant="primary" onClick={() => setIsProcessOpen(true)}>
+                            <Play size={16} className="mr-1.5" /> Process Payroll
+                        </Button>
+                    </>
+                } />
 
             <Card>
                 <div className="p-4 border-b flex gap-3">
@@ -98,11 +132,11 @@ export default function PayrollsPage() {
                         <Input label="Year" required type="number" value={processYear}
                             onChange={(e) => setProcessYear(e.target.value)} />
                     </div>
-                    <Input label="Overtime Rate (LKR per hour)" type="number" step="0.01" min="0"
+                    <Input label="Overtime Rate Override (LKR per hour)" type="number" step="0.01" min="0"
                         value={overtimeRate} onChange={(e) => setOvertimeRate(e.target.value)}
-                        placeholder="0 = no overtime calculation" />
+                        placeholder="0 = auto from Attendance Policy" />
                     <p className="text-xs text-gray-500">
-                        Tip: Common rates are 1.5× hourly basic. For a LKR 50,000/month basic, hourly is ~240, so OT at 1.5× = ~360.
+                        Leave as <strong>0</strong> to auto-calculate OT from each employee&apos;s Attendance Policy (default 1.5× basic hourly rate).
                     </p>
                 </div>
                 <div className="flex justify-end gap-2 px-6 py-4 border-t bg-gray-50">
