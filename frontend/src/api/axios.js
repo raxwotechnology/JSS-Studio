@@ -40,7 +40,9 @@ api.interceptors.request.use(
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response?.status === 401) {
+        // A failed login also returns 401: let the login page show the error instead of reloading
+        const isLoginRequest = error.config?.url?.includes('/auth/login');
+        if (error.response?.status === 401 && !isLoginRequest) {
             // Import dynamically to avoid circular dependency
             import('../store/authStore').then((module) => {
                 const { useAuthStore } = module;
