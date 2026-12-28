@@ -21,10 +21,14 @@ import {
 import { useSuppliers } from '../suppliers/useSuppliers';
 import CategorySelectWithOther from './CategorySelectWithOther';
 import { OTHER_CATEGORY_VALUE, resolveCategoryId } from './categoryHelpers';
+import QuantityPriceFields from './QuantityPriceFields';
+import { rowsToTiers, tiersToRows, validateQuantityRows } from './quantityPricing';
 
 export default function ProductFormModal({ isOpen, onClose, product = null }) {
     const [otherCategoryName, setOtherCategoryName] = useState('');
     const [otherCategoryError, setOtherCategoryError] = useState('');
+    const [quantityRows, setQuantityRows] = useState([]);
+    const [quantityErrors, setQuantityErrors] = useState({});
     const isEdit = !!product;
 
     const { data: categoriesData } = useCategories();
@@ -106,9 +110,21 @@ export default function ProductFormModal({ isOpen, onClose, product = null }) {
         }
         setOtherCategoryName('');
         setOtherCategoryError('');
+        setQuantityRows(tiersToRows(product?.tierPricing));
+        setQuantityErrors({});
     }, [isOpen, product, reset]);
 
+    const unit = watch('unitOfMeasure');
+    const wholeOnly = uomsData?.data?.find((u) => u.symbol === unit)?.type === 'count';
+
     const onSubmit = async (data) => {
+        const rowErrors = validateQuantityRows(quantityRows, { wholeOnly, unit });
+        setQuantityErrors(rowErrors);
+        if (Object.keys(rowErrors).length > 0) {
+            toast.error('Please check the quantity prices');
+            return;
+        }
+
         let resolvedCategoryId = data.categoryId;
         if (data.categoryId === OTHER_CATEGORY_VALUE) {
             if (!otherCategoryName.trim()) {
@@ -154,6 +170,7 @@ export default function ProductFormModal({ isOpen, onClose, product = null }) {
                 standardCost: purchasePrice,
             },
             tax: product?.tax || { taxable: false, taxRate: 0 },
+            tierPricing: rowsToTiers(quantityRows, unit),
         };
 
         try {
@@ -265,6 +282,20 @@ export default function ProductFormModal({ isOpen, onClose, product = null }) {
                                 value={watch('supplierId') || ''}
                                 onChange={(val) => setValue('supplierId', val, { shouldValidate: true })}
                             />
+
+                            {unit && (
+                                <QuantityPriceFields
+                                    rows={quantityRows}
+                                    onChange={(rows) => {
+                                        setQuantityRows(rows);
+                                        setQuantityErrors({});
+                                    }}
+                                    errors={quantityErrors}
+                                    unit={unit}
+                                    wholeOnly={wholeOnly}
+                                    sellPrice={Number(watch('basePrice')) || 0}
+                                />
+                            )}
 
                             <Input
                                 label="SKU (optional)"

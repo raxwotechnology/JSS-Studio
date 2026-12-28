@@ -22,6 +22,7 @@ import { productsApi } from '../features/products/productsApi';
 import { stockApi } from '../features/stock/stockApi';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
 import { useCategories } from '../features/products/useProducts';
+import QuantityOfferChips from '../features/products/QuantityOfferChips';
 import { useCreateSalesOrder } from '../features/salesOrders/useSalesOrders';
 import { salesOrdersApi } from '../features/salesOrders/salesOrdersApi';
 import { useCreateCustomer } from '../features/customers/useCustomers';
@@ -464,6 +465,9 @@ export default function PosPage() {
         return product.basePrice;
     };
 
+    // Quantity prices like "3 for 1000" need extra decimals per piece so the line total stays exact
+    const roundUnitPrice = (price, tiers) => +price.toFixed(tiers?.length ? 6 : 2);
+
     const selectedCustomer = customers.find((c) => c._id === customerId);
     const customerOptions = customers.map((c) => ({
         value: c._id,
@@ -471,7 +475,7 @@ export default function PosPage() {
     }));
 
     // Cart actions
-    const addToCart = (product) => {
+    const addToCart = (product, addQty = 1) => {
         const stock = stockMap.get(product._id);
         const available = stock ? Math.max(0, stock.onHand - stock.reserved) : 0;
 
@@ -483,21 +487,25 @@ export default function PosPage() {
         setCart((prev) => {
             const existing = prev.find((i) => i.productId === product._id);
             if (existing) {
-                if (existing.qty >= available) {
+                if (existing.qty + addQty > available) {
                     toast.error(`Only ${available} available`);
                     return prev;
                 }
-                const newQty = existing.qty + 1;
+                const newQty = existing.qty + addQty;
                 const tierPrice = getTierPrice(product, newQty);
                 let price = tierPrice;
                 if (selectedCustomer?.defaultDiscountPercent) {
                     price = price * (1 - selectedCustomer.defaultDiscountPercent / 100);
                 }
                 return prev.map((i) => i.productId === product._id
-                    ? { ...i, qty: newQty, price: +price.toFixed(2), tierPricing: product.tierPricing } : i);
+                    ? { ...i, qty: newQty, price: roundUnitPrice(price, product.tierPricing), tierPricing: product.tierPricing } : i);
             }
 
-            const tierPrice = getTierPrice(product, 1);
+            if (addQty > available) {
+                toast.error(`Only ${available} available`);
+                return prev;
+            }
+            const tierPrice = getTierPrice(product, addQty);
             let price = tierPrice;
             if (selectedCustomer?.defaultDiscountPercent) {
                 price = price * (1 - selectedCustomer.defaultDiscountPercent / 100);
@@ -507,8 +515,8 @@ export default function PosPage() {
                 productId: product._id,
                 name: product.name,
                 code: product.productCode,
-                price: +price.toFixed(2),
-                qty: 1,
+                price: roundUnitPrice(price, product.tierPricing),
+                qty: addQty,
                 discountPercent: 0,
                 discountAmount: 0,
                 discountType: 'fixed', // 'percent' | 'fixed'
@@ -683,7 +691,7 @@ export default function PosPage() {
             if (selectedCustomer?.defaultDiscountPercent) {
                 finalPrice = finalPrice * (1 - selectedCustomer.defaultDiscountPercent / 100);
             }
-            return { ...i, qty: newQty, price: +finalPrice.toFixed(2) };
+            return { ...i, qty: newQty, price: roundUnitPrice(finalPrice, i.tierPricing) };
         }).filter(Boolean));
     };
 
@@ -701,7 +709,7 @@ export default function PosPage() {
             if (selectedCustomer?.defaultDiscountPercent) {
                 finalPrice = finalPrice * (1 - selectedCustomer.defaultDiscountPercent / 100);
             }
-            return { ...i, qty: newQty, price: +finalPrice.toFixed(2) };
+            return { ...i, qty: newQty, price: roundUnitPrice(finalPrice, i.tierPricing) };
         }).filter((i) => i.qty > 0));
     };
 
@@ -1573,17 +1581,19 @@ export default function PosPage() {
                                     const outOfStock = posMode === 'sale' && available <= 0;
 
                                     return (
-                                        <button
+                                        <div
                                             key={p._id}
+                                            className={`h-full min-w-0 overflow-hidden bg-white border rounded-xl flex flex-col transition-all ${outOfStock
+                                                ? 'opacity-50 cursor-not-allowed border-gray-200'
+                                                : posMode === 'return'
+                                                ? 'hover:shadow-md active:scale-[0.98] hover:border-orange-300 focus-within:ring-2 focus-within:ring-orange-200'
+                                                : 'hover:shadow-md active:scale-[0.98] hover:border-primary-300 focus-within:ring-2 focus-within:ring-primary-200'
+                                                } ${inReturn > 0 ? 'border-orange-500 bg-orange-50/40 ring-1 ring-inset ring-orange-500' : inCart > 0 ? 'border-primary-500 bg-primary-50/40 ring-1 ring-inset ring-primary-500' : 'border-gray-200'}`}>
+                                        <button
                                             type="button"
                                             onClick={() => (posMode === 'return' ? addToReturnCart(p) : addToCart(p))}
                                             disabled={outOfStock}
-                                            className={`h-full min-w-0 overflow-hidden text-left bg-white border rounded-xl p-3.5 flex flex-col justify-between transition-all min-h-[108px] focus:outline-none ${outOfStock
-                                                ? 'opacity-50 cursor-not-allowed border-gray-200'
-                                                : posMode === 'return'
-                                                ? 'hover:shadow-md active:scale-[0.98] hover:border-orange-300 focus:ring-2 focus:ring-orange-200'
-                                                : 'hover:shadow-md active:scale-[0.98] hover:border-primary-300 focus:ring-2 focus:ring-primary-200'
-                                                } ${inReturn > 0 ? 'border-orange-500 bg-orange-50/40 ring-1 ring-inset ring-orange-500' : inCart > 0 ? 'border-primary-500 bg-primary-50/40 ring-1 ring-inset ring-primary-500' : 'border-gray-200'}`}>
+                                            className="flex-1 w-full min-w-0 text-left p-3.5 flex flex-col justify-between min-h-[108px] focus:outline-none disabled:cursor-not-allowed">
                                             <div className="flex items-start justify-between gap-2 w-full">
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-sm font-bold text-gray-900 line-clamp-2 leading-snug">{p.name}</p>
@@ -1621,6 +1631,16 @@ export default function PosPage() {
                                                 </span>
                                             </div>
                                         </button>
+                                        {posMode === 'sale' && (
+                                            <QuantityOfferChips
+                                                className="px-3.5 pb-3"
+                                                tiers={p.tierPricing}
+                                                unit={p.unitOfMeasure}
+                                                available={available - inCart}
+                                                onSelect={(qty) => addToCart(p, qty)}
+                                            />
+                                        )}
+                                        </div>
                                     );
                                 })}
                             </div>
@@ -1749,6 +1769,14 @@ export default function PosPage() {
                                                     />
                                                 </div>
                                             </div>
+
+                                            <QuantityOfferChips
+                                                tiers={item.tierPricing}
+                                                unit={item.unitOfMeasure}
+                                                available={item.available}
+                                                activeQty={item.qty}
+                                                onSelect={(qty) => setQty(item.productId, qty)}
+                                            />
 
                                             {/* Row 3: Unit Price + Discount + Stock */}
                                             <div className="flex justify-between items-center pt-1 border-t border-gray-100 text-[11px] text-gray-500 font-medium">
