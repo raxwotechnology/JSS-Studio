@@ -11,6 +11,7 @@ import EmptyState from '../components/ui/EmptyState';
 import Modal from '../components/ui/Modal';
 import Input from '../components/ui/Input';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useShifts, useCreateShift, useUpdateShift, useDeleteShift } from '../features/hr/useHr';
 
 export default function ShiftsPage() {
@@ -49,19 +50,49 @@ export default function ShiftsPage() {
         { key: 'working', label: 'Working', render: (r) => `${(r.workingMinutes / 60).toFixed(1)} hrs` },
         { key: 'grace', label: 'Grace', render: (r) => `${r.graceMinutes} min` },
         {
-            key: 'actions', label: '', width: '100px', render: (r) => (
+            key: 'actions', label: 'Actions', width: '100px', render: (r) => (
                 <div className="flex gap-1">
-                    <button onClick={() => openEdit(r)} className="p-1.5 hover:bg-gray-100 rounded"><Edit size={16} /></button>
-                    <button onClick={() => setDeleting(r)} className="p-1.5 hover:bg-red-50 text-red-600 rounded"><Trash2 size={16} /></button>
+                    <button onClick={() => openEdit(r)} className="p-1.5 hover:bg-gray-100 rounded" title="Edit"><Edit size={16} /></button>
+                    <button onClick={() => setDeleting(r)} className="p-1.5 hover:bg-red-50 text-red-600 rounded" title="Delete"><Trash2 size={16} /></button>
                 </div>
             )
         },
     ];
 
+    const exportSummary = [
+        { label: 'Total Shifts', value: shifts.length },
+        { label: 'Avg. Working Hours', value: shifts.length ? `${(shifts.reduce((s, r) => s + Number(r.workingMinutes || 0), 0) / shifts.length / 60).toFixed(1)} hrs` : '0 hrs' },
+    ];
+    const exportSections = [{
+        title: 'Work Shifts',
+        headers: ['Name', 'Code', 'Start Time', 'End Time', 'Break (min)', 'Working (hrs)', 'Grace (min)'],
+        rows: shifts.map((r) => [
+            r.name || '',
+            r.code || '',
+            r.startTime || '',
+            r.endTime || '',
+            r.breakMinutes || 0,
+            ((r.workingMinutes || 0) / 60).toFixed(1),
+            r.graceMinutes || 0,
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader title="Shifts" description="Work shift patterns"
-                actions={<Button variant="primary" onClick={openNew}><Plus size={16} className="mr-1.5" />Add Shift</Button>} />
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Work Shifts Report"
+                            subtitle="Configured work shift patterns"
+                            filename="shifts-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            disabled={shifts.length === 0}
+                        />
+                        <Button variant="primary" onClick={openNew}><Plus size={16} className="mr-1.5" />Add Shift</Button>
+                    </>
+                } />
             <Card>
                 {isLoading ? <div className="py-16 text-center text-gray-500">Loading...</div>
                     : shifts.length === 0 ? <EmptyState icon={Clock} title="No shifts" description="Define work shift patterns" />

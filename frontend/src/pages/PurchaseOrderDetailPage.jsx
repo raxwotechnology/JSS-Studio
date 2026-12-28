@@ -204,8 +204,47 @@ export default function PurchaseOrderDetailPage() {
                         <div className="space-y-2 text-sm">
                             <div className="flex justify-between"><span className="text-gray-500">PO Date</span><span>{fmtDate(po.poDate)}</span></div>
                             {po.expectedDeliveryDate && <div className="flex justify-between"><span className="text-gray-500">Expected</span><span>{fmtDate(po.expectedDeliveryDate)}</span></div>}
-                            <div className="flex justify-between"><span className="text-gray-500">Payment</span><span className="uppercase text-xs">{po.paymentTerms?.type}</span></div>
-                            {po.paymentTerms?.dueDate && <div className="flex justify-between"><span className="text-gray-500">Due Date</span><span>{fmtDate(po.paymentTerms.dueDate)}</span></div>}
+                            <div className="flex justify-between items-center">
+                                <span className="text-gray-500">Payment Method</span>
+                                <Badge variant="info" size="sm">
+                                    {{
+                                        cash: 'Cash',
+                                        card: 'Card',
+                                        bank_transfer: 'Bank Transfer',
+                                        cheque: 'Cheque',
+                                        credit: 'Credit',
+                                    }[po.paymentMethod] || po.paymentTerms?.type?.toUpperCase() || '—'}
+                                </Badge>
+                            </div>
+                            {po.paymentDetails?.bankAccountId && (
+                                <div className="flex justify-between gap-3">
+                                    <span className="text-gray-500 shrink-0">Bank Account</span>
+                                    <span className="text-right text-xs font-medium text-gray-900">
+                                        {po.paymentDetails.bankAccountId.accountName} - {po.paymentDetails.bankAccountId.bankName}
+                                    </span>
+                                </div>
+                            )}
+                            {po.paymentDetails?.bankName && (
+                                <div className="flex justify-between"><span className="text-gray-500">Bank</span><span>{po.paymentDetails.bankName}</span></div>
+                            )}
+                            {po.paymentDetails?.referenceNumber && (
+                                <div className="flex justify-between"><span className="text-gray-500">Reference #</span><span className="font-mono text-xs">{po.paymentDetails.referenceNumber}</span></div>
+                            )}
+                            {po.paymentDetails?.chequeNumber && (
+                                <div className="flex justify-between"><span className="text-gray-500">Cheque #</span><span className="font-mono text-xs">{po.paymentDetails.chequeNumber}</span></div>
+                            )}
+                            {po.paymentDetails?.chequeDate && (
+                                <div className="flex justify-between"><span className="text-gray-500">Cheque Date</span><span>{fmtDate(po.paymentDetails.chequeDate)}</span></div>
+                            )}
+                            {po.paymentDetails?.creditDays > 0 && (
+                                <div className="flex justify-between"><span className="text-gray-500">Credit Days</span><span>{po.paymentDetails.creditDays} days</span></div>
+                            )}
+                            {(po.paymentDetails?.dueDate || po.paymentTerms?.dueDate) && (
+                                <div className="flex justify-between"><span className="text-gray-500">Due Date</span><span>{fmtDate(po.paymentDetails?.dueDate || po.paymentTerms?.dueDate)}</span></div>
+                            )}
+                            {po.paymentDetails?.paidAmount > 0 && (
+                                <div className="flex justify-between"><span className="text-gray-500">Paid Amount</span><span className="font-semibold text-green-700">{fmt(po.paymentDetails.paidAmount)}</span></div>
+                            )}
                             {po.shippingTerms && <div className="flex justify-between"><span className="text-gray-500">Shipping</span><span>{po.shippingTerms}</span></div>}
                         </div>
                     </Card>

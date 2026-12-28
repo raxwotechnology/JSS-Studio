@@ -55,6 +55,10 @@ const productSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Brand',
         },
+        supplierId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Supplier',
+        },
         tags: [{ type: String, trim: true }],
 
         type: {

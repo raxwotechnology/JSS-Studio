@@ -20,44 +20,68 @@ export const createProductionOrder = asyncHandler(async (req, res) => {
     } = req.body;
 
     const bom = await BillOfMaterials.findById(bomId)
-        .populate('components.productId', 'productCode name unitOfMeasure costs')
-        .populate('finishedProductId', 'productCode name unitOfMeasure');
+        .populate({
+            path: 'components.productId',
+            select: 'productCode name unitOfMeasure costs deletedAt',
+            options: { includeDeleted: true },
+        })
+        .populate({
+            path: 'finishedProductId',
+            select: 'productCode name unitOfMeasure deletedAt',
+            options: { includeDeleted: true },
+        });
 
     if (!bom) { res.status(404); throw new Error('BOM not found'); }
     if (bom.status !== 'active') { res.status(400); throw new Error('BOM is not active'); }
 
+    if (!bom.finishedProductId) {
+        res.status(400);
+        throw new Error(
+            `Finished product "${bom.finishedProductName || 'Unknown'}" in BOM "${bom.name}" no longer exists. Please edit the BOM and select an active product.`
+        );
+    }
+    const missingComp = (bom.components || []).find((c) => !c.productId);
+    if (missingComp) {
+        res.status(400);
+        throw new Error(
+            `Component "${missingComp.productName || 'Unknown'}" in BOM "${bom.name}" no longer exists. Please edit the BOM and replace or remove it.`
+        );
+    }
+
     const batchMultiplier = plannedQuantity / bom.outputQuantity;
 
     // Build consumption plan
-    const consumption = bom.components.map((c) => {
+    const consumption = (bom.components || []).map((c) => {
         const effectiveQty = c.quantity * batchMultiplier * (1 + (c.wastagePercent || 0) / 100);
         return {
-            productId: c.productId._id,
-            productCode: c.productCode,
-            productName: c.productName,
+            productId: c.productId._id || c.productId,
+            productCode: c.productCode || c.productId?.productCode,
+            productName: c.productName || c.productId?.name,
             componentType: c.componentType,
             plannedQuantity: +effectiveQty.toFixed(4),
-            unitOfMeasure: c.unitOfMeasure,
+            unitOfMeasure: c.unitOfMeasure || c.productId?.unitOfMeasure,
             warehouseId: sourceWarehouseId,
             standardCost: c.standardCost || 0,
         };
     });
 
     // Build labor plan
-    const labor = bom.labor.map((l) => ({
+    const labor = (bom.labor || []).map((l) => ({
         laborType: l.laborType,
         description: l.description,
         plannedHours: (l.hours || 0) * batchMultiplier,
         hourlyRate: l.hourlyRate || 0,
     }));
 
+    const finishedProdId = bom.finishedProductId._id || bom.finishedProductId;
+
     // Build output plan
     const output = [{
-        productId: bom.finishedProductId._id,
-        productCode: bom.finishedProductCode,
-        productName: bom.finishedProductName,
+        productId: finishedProdId,
+        productCode: bom.finishedProductCode || bom.finishedProductId?.productCode,
+        productName: bom.finishedProductName || bom.finishedProductId?.name,
         plannedQuantity,
-        unitOfMeasure: bom.outputUnitOfMeasure,
+        unitOfMeasure: bom.outputUnitOfMeasure || bom.finishedProductId?.unitOfMeasure,
         warehouseId: outputWarehouseId,
     }];
 
@@ -65,9 +89,9 @@ export const createProductionOrder = asyncHandler(async (req, res) => {
         bomId: bom._id,
         bomCode: bom.bomCode,
         bomName: bom.name,
-        finishedProductId: bom.finishedProductId._id,
-        finishedProductName: bom.finishedProductName,
-        finishedProductCode: bom.finishedProductCode,
+        finishedProductId: finishedProdId,
+        finishedProductName: bom.finishedProductName || bom.finishedProductId?.name,
+        finishedProductCode: bom.finishedProductCode || bom.finishedProductId?.productCode,
         plannedQuantity,
         batchMultiplier,
         sourceWarehouseId,

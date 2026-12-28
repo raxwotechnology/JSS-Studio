@@ -49,6 +49,17 @@ const userSchema = new mongoose.Schema(
             type: String,
             enum: ['adjust_stock', 'manage_prices', 'approve_po', 'manage_users'],
         }],
+        useCustomAccess: {
+            type: Boolean,
+            default: false,
+        },
+        allowedModules: [{
+            type: String,
+            enum: [
+                'dashboard', 'customers', 'suppliers', 'sales', 'inventory',
+                'procurement', 'finance', 'production', 'hr', 'analytics', 'settings',
+            ],
+        }],
         isActive: {
             type: Boolean,
             default: true,
@@ -62,6 +73,19 @@ const userSchema = new mongoose.Schema(
         },
         lockedUntil: {
             type: Date,
+        },
+        resetCodeHash: {
+            type: String,
+            select: false,
+        },
+        resetCodeExpiresAt: {
+            type: Date,
+            select: false,
+        },
+        resetCodeAttempts: {
+            type: Number,
+            default: 0,
+            select: false,
         },
         createdBy: {
             type: mongoose.Schema.Types.ObjectId,

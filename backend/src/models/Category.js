@@ -10,7 +10,6 @@ const categorySchema = new mongoose.Schema(
         },
         code: {
             type: String,
-            required: [true, 'Category code is required'],
             unique: true,
             trim: true,
             uppercase: true,

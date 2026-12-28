@@ -4,6 +4,7 @@ import Invoice from '../models/Invoice.js';
 import Customer from '../models/Customer.js';
 import SalesOrder from '../models/SalesOrder.js';
 import CompanySettings from '../models/CompanySettings.js';
+import { sendInvoiceSms } from '../services/smsService.js';
 
 /**
  * Helper: recalculate customer credit balance
@@ -50,16 +51,18 @@ const updateCustomerBalance = async (customerId, session) => {
  * Create manual invoice
  */
 export const createInvoice = asyncHandler(async (req, res) => {
-    const { customerId, items, dueDate, ...rest } = req.body;
+    const { customerId, items, dueDate, sendSms = true, smsPhone, frontendBaseUrl, ...rest } = req.body;
 
     const customer = await Customer.findById(customerId);
     if (!customer) { res.status(404); throw new Error('Customer not found'); }
 
     // Auto-calc due date if not provided
     let finalDueDate = dueDate;
-    if (!finalDueDate && customer.paymentTerms?.type === 'credit') {
+    const effectiveTermsType = rest.paymentTerms?.type || customer.paymentTerms?.type || 'cod';
+    const effectiveCreditDays = rest.paymentTerms?.creditDays ?? customer.paymentTerms?.creditDays ?? 0;
+    if (!finalDueDate && effectiveTermsType === 'credit') {
         const d = new Date(rest.invoiceDate || Date.now());
-        d.setDate(d.getDate() + (customer.paymentTerms.creditDays || 0));
+        d.setDate(d.getDate() + Number(effectiveCreditDays || 30));
         finalDueDate = d;
     }
 
@@ -70,17 +73,22 @@ export const createInvoice = asyncHandler(async (req, res) => {
             code: customer.customerCode,
             taxRegistrationNumber: customer.taxRegistrationNumber,
             contactName: customer.primaryContact?.name,
+            phone: customer.primaryContact?.phone,
         },
         billingAddress: customer.billingAddress,
         shippingAddress: customer.shippingAddresses?.find((a) => a.isDefault) || customer.billingAddress,
         salesRepId: customer.assignedSalesRep,
         paymentTerms: {
-            type: customer.paymentTerms?.type || 'cod',
-            creditDays: customer.paymentTerms?.creditDays || 0,
+            type: effectiveTermsType,
+            creditDays: Number(effectiveCreditDays || 0),
         },
         dueDate: finalDueDate,
         items,
         ...rest,
+        paymentTerms: {
+            type: effectiveTermsType,
+            creditDays: Number(effectiveCreditDays || 0),
+        },
         createdBy: req.user._id,
     });
 
@@ -91,7 +99,19 @@ export const createInvoice = asyncHandler(async (req, res) => {
         .populate('customerId', 'displayName customerCode')
         .populate('salesOrderIds', 'orderNumber');
 
-    res.status(201).json({ success: true, data: populated });
+    let smsResult;
+    const targetPhone = (smsPhone && smsPhone.trim()) || customer.primaryContact?.phone;
+    if (sendSms !== false && targetPhone) {
+        smsResult = await sendInvoiceSms({
+            invoice,
+            phone: targetPhone,
+            contactName: customer.displayName,
+            frontendBaseUrl,
+            req,
+        });
+    }
+
+    res.status(201).json({ success: true, data: populated, smsResult });
 });
 
 /**
@@ -303,6 +323,7 @@ export const getInvoices = asyncHandler(async (req, res) => {
             { invoiceNumber: { $regex: search, $options: 'i' } },
             { 'customerSnapshot.name': { $regex: search, $options: 'i' } },
             { 'customerSnapshot.code': { $regex: search, $options: 'i' } },
+            { 'customerSnapshot.phone': { $regex: search, $options: 'i' } },
         ];
     }
     if (customerId) filter.customerId = customerId;
@@ -325,7 +346,7 @@ export const getInvoices = asyncHandler(async (req, res) => {
 
     const [invoices, total] = await Promise.all([
         Invoice.find(filter)
-            .populate('customerId', 'displayName customerCode')
+            .populate('customerId', 'displayName customerCode primaryContact')
             .populate('salesOrderIds', 'orderNumber')
             .sort(sortObj).skip(skip).limit(Number(limit)),
         Invoice.countDocuments(filter),
@@ -639,6 +660,8 @@ export const getPublicInvoiceReceipt = asyncHandler(async (req, res) => {
         totalTax: invoice.totalTax,
         shippingCost: invoice.shippingCost,
         otherCharges: invoice.otherCharges,
+        otherChargeLabel: invoice.otherChargeLabel,
+        returnCreditApplied: invoice.returnCreditApplied || 0,
         grandTotal: invoice.grandTotal,
         amountPaid: invoice.amountPaid,
         balanceDue: invoice.balanceDue,
@@ -651,6 +674,121 @@ export const getPublicInvoiceReceipt = asyncHandler(async (req, res) => {
     };
 
     res.json({ success: true, data: publicBill });
+});
+
+/**
+ * POST /api/invoices/:id/send-sms (Protected endpoint to send or resend bill SMS)
+ */
+export const sendInvoiceSmsHandler = asyncHandler(async (req, res) => {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) {
+        res.status(404);
+        throw new Error('Invoice not found');
+    }
+
+    const { phone, contactName, frontendBaseUrl } = req.body || {};
+    const result = await sendInvoiceSms({
+        invoice,
+        phone,
+        contactName,
+        frontendBaseUrl,
+        req,
+    });
+
+    if (!result.success) {
+        res.status(400);
+        throw new Error(result.message || 'Failed to send SMS');
+    }
+
+    res.json({
+        success: true,
+        message: result.message,
+        data: {
+            recipient: result.recipient,
+            billUrl: result.billUrl,
+            gateway: result.data,
+        },
+    });
+});
+
+/**
+ * GET /api/invoices/customer/:customerId/outstanding
+ * Get customer outstanding debts (unpaid invoices sorted by date - FIFO order)
+ */
+export const getCustomerOutstandingDebts = asyncHandler(async (req, res) => {
+    const { customerId } = req.params;
+
+    const customer = await Customer.findById(customerId);
+    if (!customer) {
+        res.status(404);
+        throw new Error('Customer not found');
+    }
+
+    // Get unpaid/partially paid invoices sorted by invoiceDate (oldest first for FIFO)
+    const invoices = await Invoice.find({
+        customerId,
+        paymentStatus: { $in: ['unpaid', 'partially_paid', 'overdue'] },
+        deletedAt: null,
+    })
+        .sort({ invoiceDate: 1 })
+        .select('invoiceNumber invoiceDate dueDate grandTotal amountPaid balanceDue paymentStatus daysPastDue agingBucket');
+
+    // Calculate totals
+    const totalOriginal = invoices.reduce((sum, inv) => sum + inv.grandTotal, 0);
+    const totalPaid = invoices.reduce((sum, inv) => sum + inv.amountPaid, 0);
+    const totalBalance = invoices.reduce((sum, inv) => sum + inv.balanceDue, 0);
+
+    // Get payment history for this customer
+    const Payment = (await import('../models/Payment.js')).default;
+    const payments = await Payment.find({
+        customerId,
+        direction: 'received',
+        deletedAt: null,
+    })
+        .sort({ paymentDate: -1 })
+        .limit(10)
+        .populate('receivedBy', 'firstName lastName');
+
+    res.json({
+        success: true,
+        data: {
+            customer: {
+                id: customer._id,
+                name: customer.displayName,
+                code: customer.customerCode,
+                phone: customer.primaryContact?.phone,
+            },
+            summary: {
+                totalOutstanding: +totalBalance.toFixed(2),
+                totalOriginal: +totalOriginal.toFixed(2),
+                totalPaid: +totalPaid.toFixed(2),
+                unpaidInvoiceCount: invoices.length,
+                overdueAmount: customer.creditStatus?.overdueAmount || 0,
+                availableCredit: customer.creditStatus?.availableCredit || 0,
+            },
+            invoices: invoices.map(inv => ({
+                id: inv._id,
+                invoiceNumber: inv.invoiceNumber,
+                invoiceDate: inv.invoiceDate,
+                dueDate: inv.dueDate,
+                grandTotal: inv.grandTotal,
+                amountPaid: inv.amountPaid,
+                balanceDue: inv.balanceDue,
+                paymentStatus: inv.paymentStatus,
+                daysPastDue: inv.daysPastDue,
+                agingBucket: inv.agingBucket,
+            })),
+            recentPayments: payments.map(pay => ({
+                id: pay._id,
+                paymentNumber: pay.paymentNumber,
+                paymentDate: pay.paymentDate,
+                amount: pay.amount,
+                method: pay.method,
+                allocations: pay.allocations,
+                receivedBy: pay.receivedBy,
+            })),
+        },
+    });
 });
 
 // Exported for use by payments module

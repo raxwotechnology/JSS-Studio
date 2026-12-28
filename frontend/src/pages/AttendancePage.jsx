@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Calendar as CalendarIcon } from 'lucide-react';
+import { Plus, Calendar as CalendarIcon, ShieldCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAuthStore } from '../store/authStore';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -12,6 +14,7 @@ import Select from '../components/ui/Select';
 import Input from '../components/ui/Input';
 import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useAttendance, useBulkMarkAttendance, useEmployees, useDepartments } from '../features/hr/useHr';
 
 const statusVariant = {
@@ -20,6 +23,9 @@ const statusVariant = {
 };
 
 export default function AttendancePage() {
+    const navigate = useNavigate();
+    const { user } = useAuthStore();
+    const canManagePolicies = ['admin', 'manager'].includes(user?.role);
     const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
     const [departmentId, setDepartmentId] = useState('');
     const [isBulkOpen, setIsBulkOpen] = useState(false);
@@ -85,12 +91,51 @@ export default function AttendancePage() {
         { key: 'ot', label: 'OT', render: (r) => r.overtimeMinutes > 0 ? `${(r.overtimeMinutes / 60).toFixed(1)} hrs` : '—' },
     ];
 
+    const exportSummary = [
+        { label: 'Date', value: selectedDate },
+        { label: 'Recorded', value: attendance.length },
+        { label: 'Present / Late', value: attendance.filter((a) => ['present', 'late'].includes(a.status)).length },
+        { label: 'Absent', value: attendance.filter((a) => a.status === 'absent').length },
+    ];
+    const exportSections = [{
+        title: 'Attendance',
+        headers: ['Code', 'Employee', 'Status', 'Check In', 'Check Out', 'Worked (hrs)', 'Late (min)', 'OT (hrs)'],
+        rows: attendance.map((r) => [
+            r.employeeCode || '',
+            r.employeeName || '',
+            (r.status || '').replace(/_/g, ' '),
+            r.checkInTime ? new Date(r.checkInTime).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' }) : '—',
+            r.checkOutTime ? new Date(r.checkOutTime).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' }) : '—',
+            r.totalWorkedMinutes ? (r.totalWorkedMinutes / 60).toFixed(2) : '0.00',
+            r.lateMinutes || 0,
+            r.overtimeMinutes ? (r.overtimeMinutes / 60).toFixed(2) : '0.00',
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader title="Attendance" description="Daily staff attendance records"
-                actions={<Button variant="primary" onClick={openBulk}>
-                    <Plus size={16} className="mr-1.5" /> Bulk Mark Attendance
-                </Button>} />
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Daily Attendance Report"
+                            subtitle={`Date: ${selectedDate}`}
+                            filename={`attendance-report-${selectedDate}`}
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={attendance.length === 0}
+                        />
+                        {canManagePolicies && (
+                            <Button variant="outline" onClick={() => navigate('/hr-operations?tab=att_policies')}>
+                                <ShieldCheck size={16} className="mr-1.5" /> Attendance Policies
+                            </Button>
+                        )}
+                        <Button variant="primary" onClick={openBulk}>
+                            <Plus size={16} className="mr-1.5" /> Bulk Mark Attendance
+                        </Button>
+                    </>
+                } />
 
             <Card>
                 <div className="p-4 border-b flex gap-3">
@@ -101,6 +146,20 @@ export default function AttendancePage() {
                         <Select placeholder="All Departments" options={deptOptions}
                             value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} />
                     </div>
+                    {(departmentId || selectedDate !== new Date().toISOString().slice(0, 10)) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setSelectedDate(new Date().toISOString().slice(0, 10));
+                                setDepartmentId('');
+                            }}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
                 {attendance.length === 0
                     ? <EmptyState icon={CalendarIcon} title="No attendance recorded" description="Click 'Bulk Mark Attendance' to record for today"

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -8,6 +8,7 @@ import Input from '../../components/ui/Input';
 import Table from '../../components/ui/Table';
 import KpiCard from '../../components/ui/KpiCard';
 import Badge from '../../components/ui/Badge';
+import ReportExportButtons from '../../components/reports/ReportExportButtons';
 import {
     useProductionSummary, useProductionByProduct, useProductionWastage,
 } from '../../features/reports/useReports';
@@ -48,14 +49,60 @@ export default function ProductionReportPage() {
     return (
         <div>
             <PageHeader title="Production Reports" description="Manufacturing performance analysis"
-                actions={<Button variant="outline" onClick={() => navigate('/reports')}>
-                    <ArrowLeft size={16} className="mr-1.5" /> Back
-                </Button>} />
+                actions={
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" onClick={() => navigate('/reports')}>
+                            <ArrowLeft size={16} className="mr-1.5" /> Back
+                        </Button>
+                        <ReportExportButtons
+                            title="Production Summary Report"
+                            subtitle={`Period: ${startDate} to ${endDate}`}
+                            filename={`production-report-${startDate}-to-${endDate}`}
+                            disabled={!s && byProduct.length === 0}
+                            orientation="landscape"
+                            summary={s ? [
+                                { label: 'Production Orders', value: s.totalOrders },
+                                { label: 'Units Produced', value: s.totalProducedQty },
+                                { label: 'Yield %', value: `${s.yieldPercent}%` },
+                                { label: 'Total Cost', value: fmt(s.totalActualCost) },
+                            ] : []}
+                            sections={[
+                                {
+                                    title: 'Production by Product',
+                                    headers: ['Code', 'Product', 'Orders', 'Planned Qty', 'Produced', 'Yield %', 'Avg Cost', 'Total Cost'],
+                                    rows: byProduct.map((r) => [
+                                        r.productCode, r.productName, r.orderCount, r.totalPlanned,
+                                        r.totalProduced, `${r.yieldPercent}%`, (r.avgCostPerUnit || 0).toFixed(2), (r.totalActualCost || 0).toFixed(2),
+                                    ]),
+                                },
+                                ...(wastage?.byProduct?.length ? [{
+                                    title: 'Production Wastage',
+                                    headers: ['Product', 'Code', 'Incidents', 'Qty Lost', 'Value Lost (LKR)'],
+                                    rows: wastage.byProduct.map((w) => [w.productName, w.productCode, w.count, w.totalQuantity, (w.totalValue || 0).toFixed(2)]),
+                                }] : []),
+                            ]}
+                        />
+                    </div>
+                } />
 
             <Card className="p-4 mb-4">
-                <div className="flex gap-3">
+                <div className="flex flex-wrap items-end gap-3">
                     <div className="w-40"><Input label="From" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
                     <div className="w-40"><Input label="To" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
+                    {(startDate !== new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10) || endDate !== new Date().toISOString().slice(0, 10)) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setStartDate(new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10));
+                                setEndDate(new Date().toISOString().slice(0, 10));
+                            }}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
             </Card>
 

@@ -71,6 +71,7 @@ export const createCustomerSchema = z.object({
     shippingAddresses: z.array(addressSchema).optional(),
 
     assignedSalesRep: objectId.optional().or(z.literal('')),
+    branchId: objectId.optional().or(z.literal('')).nullable(),
 
     paymentTerms: z.object({
         type: z.enum(['advance', 'cod', 'credit']).optional(),

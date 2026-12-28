@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Eye, ShoppingCart, Trash2, Edit } from 'lucide-react';
+import { Plus, Search, Eye, ShoppingCart, Trash2, Edit, X } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -9,7 +9,10 @@ import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useSalesOrders, useDeleteSalesOrder } from '../features/salesOrders/useSalesOrders';
+import { useUsers } from '../features/users/useUsers';
 import { useAuthStore } from '../store/authStore';
 
 const statusVariant = {
@@ -30,13 +33,21 @@ export default function SalesOrdersPage() {
     const navigate = useNavigate();
     const { user } = useAuthStore();
     const canCreate = ['admin', 'manager', 'sales_manager', 'sales_rep'].includes(user?.role);
+    const canDelete = ['admin', 'manager', 'sales_manager'].includes(user?.role);
+    const canFilterByRep = user?.role !== 'sales_rep';
+    const [deleting, setDeleting] = useState(null);
 
     const [filters, setFilters] = useState({
-        search: '', status: '',
+        search: '', status: '', salesRepId: '',
         page: 1, limit: 10,
     });
 
     const { data, isLoading } = useSalesOrders(filters);
+    const { data: usersData } = useUsers({ limit: 500 });
+    const salesRepOptions = (usersData?.data || []).map((u) => ({
+        value: u._id,
+        label: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
+    }));
     const deleteMutation = useDeleteSalesOrder();
     const orders = data?.data || [];
     const total = data?.total || 0;
@@ -81,29 +92,32 @@ export default function SalesOrdersPage() {
             render: (r) => <Badge variant={statusVariant[r.status]}>{r.status.replace('_', ' ')}</Badge>,
         },
         {
-            key: 'actions', label: '', width: '120px',
+            key: 'actions', label: 'Actions', width: '130px',
             render: (r) => (
                 <div className="flex gap-1 justify-end">
                     <button
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); navigate(`/sales-orders/${r._id}`); }}
-                        className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded"
+                        className="p-1.5 text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded"
                         title="View"
                     >
                         <Eye size={16} />
                     </button>
-                    {(r.status === 'draft' || r.status === 'pending_approval') && (
+                    {canCreate && (
                         <button
+                            type="button"
                             onClick={(e) => { e.stopPropagation(); navigate(`/sales-orders/${r._id}/edit`); }}
-                            className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded"
+                            className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
                             title="Edit"
                         >
                             <Edit size={16} />
                         </button>
                     )}
-                    {r.status === 'draft' && (
+                    {canDelete && (
                         <button
-                            onClick={(e) => { e.stopPropagation(); if(window.confirm('Delete this draft order?')) deleteMutation.mutate(r._id) }}
-                            className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded"
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setDeleting(r); }}
+                            className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"
                             title="Delete"
                             disabled={deleteMutation.isPending}
                         >
@@ -115,24 +129,62 @@ export default function SalesOrdersPage() {
         },
     ];
 
+    const selectedRepLabel = salesRepOptions.find((o) => o.value === filters.salesRepId)?.label;
+    const subtitleParts = [
+        selectedRepLabel ? `Sales Rep: ${selectedRepLabel}` : 'All Sales Reps',
+        filters.status ? `Status: ${filters.status.replace('_', ' ')}` : 'All Statuses',
+    ];
+    const exportSummary = [
+        { label: 'Showing Orders', value: orders.length },
+        { label: 'Total Orders', value: total },
+        {
+            label: 'Total Value (shown)',
+            value: fmt(orders.reduce((sum, o) => sum + (Number(o.grandTotal) || 0), 0)),
+        },
+    ];
+    const exportSections = [{
+        title: 'Sales Orders',
+        headers: ['Order #', 'Date', 'Customer', 'Customer Code', 'Items', 'Sales Rep', 'Total (LKR)', 'Status'],
+        rows: orders.map((r) => [
+            r.orderNumber || '',
+            r.orderDate ? new Date(r.orderDate).toLocaleDateString('en-LK') : '',
+            r.customerSnapshot?.name || '',
+            r.customerSnapshot?.code || '',
+            r.items?.length || 0,
+            r.salesRepId ? `${r.salesRepId.firstName || ''} ${r.salesRepId.lastName || ''}`.trim() : '',
+            Number(r.grandTotal || 0).toFixed(2),
+            (r.status || '').replace('_', ' '),
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader
                 title="Sales Orders"
                 description="Manage customer orders"
-                actions={canCreate && (
-                    <div className="flex gap-2">
-                        {/* <Button variant="primary" onClick={() => navigate('/sales-orders/new')}>
-                            <Plus size={16} className="mr-1.5" /> New Order
-                        </Button> */}
-                        <Button variant="outline" onClick={() => navigate('/pos')}>
-                            <ShoppingCart size={16} className="mr-1.5" /> POS Mode
-                        </Button>
-                        <Button variant="primary" onClick={() => navigate('/sales-orders/new')}>
-                            <Plus size={16} className="mr-1.5" /> Detailed Order
-                        </Button>
-                    </div>
-                )}
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Sales Orders Report"
+                            subtitle={subtitleParts.join(' | ')}
+                            filename="sales-orders-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={orders.length === 0}
+                        />
+                        {canCreate && (
+                            <>
+                                <Button variant="outline" onClick={() => navigate('/pos')}>
+                                    <ShoppingCart size={16} className="mr-1.5" /> POS Mode
+                                </Button>
+                                <Button variant="primary" onClick={() => navigate('/sales-orders/new')}>
+                                    <Plus size={16} className="mr-1.5" /> Detailed Order
+                                </Button>
+                            </>
+                        )}
+                    </>
+                }
             />
 
             <Card>
@@ -147,6 +199,16 @@ export default function SalesOrdersPage() {
                             onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
                         />
                     </div>
+                    {canFilterByRep && (
+                        <div className="w-48">
+                            <Select
+                                placeholder="All Sales Reps"
+                                options={salesRepOptions}
+                                value={filters.salesRepId}
+                                onChange={(e) => setFilters((f) => ({ ...f, salesRepId: e.target.value, page: 1 }))}
+                            />
+                        </div>
+                    )}
                     <div className="w-48">
                         <Select
                             placeholder="All Statuses"
@@ -164,6 +226,17 @@ export default function SalesOrdersPage() {
                             onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
                         />
                     </div>
+                    {(filters.search || filters.status || filters.salesRepId) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFilters({ search: '', status: '', salesRepId: '', page: 1, limit: 10 })}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
 
                 {isLoading ? (
@@ -191,6 +264,23 @@ export default function SalesOrdersPage() {
                     </>
                 )}
             </Card>
+
+            <ConfirmDialog
+                isOpen={!!deleting}
+                onClose={() => setDeleting(null)}
+                onConfirm={async () => {
+                    await deleteMutation.mutateAsync(deleting._id);
+                    setDeleting(null);
+                }}
+                title="Delete Sales Order"
+                message={
+                    deleting && !['draft', 'pending_approval'].includes(deleting.status)
+                        ? `Delete sales order ${deleting.orderNumber}? Note: This order is currently '${deleting.status.replace('_', ' ')}'. Linked invoices or stock movements will remain intact.`
+                        : `Delete sales order ${deleting?.orderNumber}?`
+                }
+                variant="danger"
+                loading={deleteMutation.isPending}
+            />
         </div>
     );
 }

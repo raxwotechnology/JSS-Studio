@@ -48,6 +48,7 @@ export const customerFormSchema = z.object({
     contacts: z.array(contactSchema).optional(),
 
     assignedSalesRep: z.string().optional().or(z.literal('')),
+    branchId: z.string().optional().or(z.literal('')),
 
     paymentTermsType: z.enum(['advance', 'cod', 'credit']),
     creditDays: z.coerce.number().min(0).optional(),

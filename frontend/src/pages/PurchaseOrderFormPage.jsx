@@ -1,8 +1,11 @@
-import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Plus, Trash2, ArrowLeft, Save } from 'lucide-react';
+import {
+    Plus, Trash2, ArrowLeft, Save,
+    Banknote, CreditCard, Landmark, FileText, Wallet,
+} from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -11,10 +14,11 @@ import Select from '../components/ui/Select';
 import Input from '../components/ui/Input';
 import Textarea from '../components/ui/Textarea';
 
+import api from '../api/axios';
 import { suppliersApi } from '../features/suppliers/suppliersApi';
 import { productsApi } from '../features/products/productsApi';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
-import { useCreatePurchaseOrder } from '../features/purchaseOrders/usePurchaseOrders';
+import { useCreatePurchaseOrder, useUpdatePurchaseOrder, usePurchaseOrder } from '../features/purchaseOrders/usePurchaseOrders';
 
 import { PackagePlus, Building2 } from 'lucide-react';
 import QuickCreateProductModal from '../features/products/QuickCreateProductModal';
@@ -22,7 +26,12 @@ import QuickCreateSupplierModal from '../features/suppliers/QuickCreateSupplierM
 
 export default function PurchaseOrderFormPage() {
     const navigate = useNavigate();
+    const { id } = useParams();
+    const isEdit = Boolean(id);
     const createMutation = useCreatePurchaseOrder();
+    const updateMutation = useUpdatePurchaseOrder();
+    const { data: existingPoData, isLoading: isLoadingPo } = usePurchaseOrder(id);
+    const isSaving = createMutation.isPending || updateMutation.isPending;
 
     const [supplierId, setSupplierId] = useState('');
     const [warehouseId, setWarehouseId] = useState('');
@@ -34,9 +43,61 @@ export default function PurchaseOrderFormPage() {
     const [internalNotes, setInternalNotes] = useState('');
     const [items, setItems] = useState([]);
 
+    // Payment method & details
+    const [paymentMethod, setPaymentMethod] = useState('cash');
+    const [bankAccountId, setBankAccountId] = useState('');
+    const [bankName, setBankName] = useState('');
+    const [referenceNumber, setReferenceNumber] = useState('');
+    const [chequeNumber, setChequeNumber] = useState('');
+    const [chequeDate, setChequeDate] = useState(new Date().toISOString().split('T')[0]);
+    const [creditDays, setCreditDays] = useState('');
+    const [dueDate, setDueDate] = useState('');
+    const [paidAmount, setPaidAmount] = useState('');
+
     const [isQuickProductOpen, setIsQuickProductOpen] = useState(false);
     const [quickProductLineIdx, setQuickProductLineIdx] = useState(null);
     const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false);
+    const [prefilledId, setPrefilledId] = useState(null);
+
+    useEffect(() => {
+        const po = existingPoData?.data;
+        if (!isEdit || !po || prefilledId === po._id) return;
+        setSupplierId(po.supplierId?._id || po.supplierId || '');
+        setWarehouseId(po.deliverTo?.warehouseId?._id || po.deliverTo?.warehouseId || '');
+        setExpectedDeliveryDate(
+            po.expectedDeliveryDate ? new Date(po.expectedDeliveryDate).toISOString().split('T')[0] : ''
+        );
+        setShippingCost(po.shippingCost ?? 0);
+        setOtherCharges(po.otherCharges ?? 0);
+        setShippingTerms(po.shippingTerms || '');
+        setNotes(po.notes || '');
+        setInternalNotes(po.internalNotes || '');
+        setPaymentMethod(po.paymentMethod || 'cash');
+        const pd = po.paymentDetails || {};
+        setBankAccountId(pd.bankAccountId?._id || pd.bankAccountId || '');
+        setBankName(pd.bankName || '');
+        setReferenceNumber(pd.referenceNumber || '');
+        setChequeNumber(pd.chequeNumber || '');
+        setChequeDate(
+            pd.chequeDate
+                ? new Date(pd.chequeDate).toISOString().split('T')[0]
+                : new Date().toISOString().split('T')[0]
+        );
+        setCreditDays(pd.creditDays ?? '');
+        setDueDate(pd.dueDate ? new Date(pd.dueDate).toISOString().split('T')[0] : '');
+        setPaidAmount(pd.paidAmount ?? '');
+        setItems(
+            (po.items || []).map((i) => ({
+                productId: i.productId?._id || i.productId || '',
+                orderedQuantity: i.orderedQuantity ?? 1,
+                unitPrice: i.unitPrice ?? 0,
+                discountPercent: i.discountPercent ?? 0,
+                taxRate: i.taxRate ?? 0,
+                taxable: i.taxable ?? true,
+            }))
+        );
+        setPrefilledId(po._id);
+    }, [isEdit, existingPoData, prefilledId]);
 
     const { data: suppliersData } = useQuery({
         queryKey: ['suppliers', 'active'],
@@ -47,10 +108,19 @@ export default function PurchaseOrderFormPage() {
         queryFn: () => productsApi.list({ status: 'active', limit: 500 }),
     });
     const { data: warehousesData } = useWarehouses({ isActive: true });
+    const { data: bankAccountsData } = useQuery({
+        queryKey: ['bank-accounts'],
+        queryFn: async () => (await api.get('/bank-accounts')).data,
+    });
 
     const suppliers = suppliersData?.data || [];
     const products = productsData?.data || [];
     const warehouses = warehousesData?.data || [];
+    const bankAccounts = bankAccountsData?.data || [];
+    const bankAccountOptions = bankAccounts.map((b) => ({
+        value: b._id,
+        label: `${b.accountName} - ${b.bankName} (${b.accountNumber})`,
+    }));
 
     const selectedSupplier = useMemo(() => suppliers.find((s) => s._id === supplierId), [supplierId, suppliers]);
 
@@ -99,15 +169,43 @@ export default function PurchaseOrderFormPage() {
             toast.error('Each item needs a product and quantity');
             return;
         }
+        if (paymentMethod === 'cheque' && !chequeNumber.trim()) {
+            toast.error('Enter the cheque number');
+            return;
+        }
+
+        const effectivePaidAmount =
+            paidAmount !== ''
+                ? Math.max(0, +paidAmount || 0)
+                : paymentMethod === 'credit'
+                ? 0
+                : totals.grand;
 
         try {
-            const result = await createMutation.mutateAsync({
+            const payload = {
                 supplierId,
                 deliverTo: { warehouseId },
                 expectedDeliveryDate: expectedDeliveryDate || undefined,
                 shippingTerms: shippingTerms || undefined,
                 shippingCost: +shippingCost || 0,
                 otherCharges: +otherCharges || 0,
+                paymentMethod,
+                paymentDetails: {
+                    bankAccountId: ['card', 'bank_transfer', 'cheque'].includes(paymentMethod)
+                        ? bankAccountId || undefined
+                        : undefined,
+                    bankName: ['bank_transfer', 'cheque'].includes(paymentMethod)
+                        ? bankName.trim() || undefined
+                        : undefined,
+                    referenceNumber: ['card', 'bank_transfer'].includes(paymentMethod)
+                        ? referenceNumber.trim() || undefined
+                        : undefined,
+                    chequeNumber: paymentMethod === 'cheque' ? chequeNumber.trim() || undefined : undefined,
+                    chequeDate: paymentMethod === 'cheque' ? chequeDate || undefined : undefined,
+                    creditDays: paymentMethod === 'credit' && creditDays !== '' ? +creditDays || 0 : undefined,
+                    dueDate: paymentMethod === 'credit' ? dueDate || undefined : undefined,
+                    paidAmount: effectivePaidAmount,
+                },
                 items: items.map((i) => ({
                     productId: i.productId,
                     orderedQuantity: +i.orderedQuantity,
@@ -118,15 +216,30 @@ export default function PurchaseOrderFormPage() {
                 })),
                 notes: notes || undefined,
                 internalNotes: internalNotes || undefined,
-                status: asDraft ? 'draft' : 'approved',
-            });
-            navigate(`/purchase-orders/${result.data._id}`);
+            };
+
+            if (isEdit) {
+                await updateMutation.mutateAsync({ id, data: payload });
+                navigate(`/purchase-orders/${id}`);
+            } else {
+                const result = await createMutation.mutateAsync({
+                    ...payload,
+                    status: asDraft ? 'draft' : 'approved',
+                });
+                navigate(`/purchase-orders/${result.data._id}`);
+            }
         } catch { }
     };
 
+    if (isEdit && isLoadingPo) {
+        return <div className="py-20 text-center text-gray-500">Loading purchase order...</div>;
+    }
+
     return (
         <div>
-            <PageHeader title="New Purchase Order" description="Order stock from a supplier"
+            <PageHeader
+                title={isEdit ? `Edit Purchase Order${existingPoData?.data?.poNumber ? ` — ${existingPoData.data.poNumber}` : ''}` : 'New Purchase Order'}
+                description={isEdit ? 'Update supplier order details and line items' : 'Order stock from a supplier'}
                 actions={<Button variant="outline" onClick={() => navigate('/purchase-orders')}>
                     <ArrowLeft size={16} className="mr-1.5" /> Back
                 </Button>} />
@@ -242,6 +355,195 @@ export default function PurchaseOrderFormPage() {
                     </Card>
 
                     <Card className="p-6">
+                        <h3 className="text-sm font-semibold text-gray-700 mb-4">Payment Method &amp; Details</h3>
+
+                        {/* 5 Payment Method Tiles */}
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-5">
+                            {[
+                                { id: 'cash', label: 'Cash', icon: Banknote },
+                                { id: 'card', label: 'Card', icon: CreditCard },
+                                { id: 'bank_transfer', label: 'Bank Transfer', icon: Landmark },
+                                { id: 'cheque', label: 'Cheque', icon: FileText },
+                                { id: 'credit', label: 'Credit', icon: Wallet },
+                            ].map((m) => {
+                                const active = paymentMethod === m.id;
+                                const Icon = m.icon;
+                                return (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => setPaymentMethod(m.id)}
+                                        className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-primary-200 ${
+                                            active
+                                                ? 'border-primary-600 bg-primary-50 text-primary-700 shadow-sm'
+                                                : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50'
+                                        }`}
+                                    >
+                                        <Icon size={18} />
+                                        <span className="text-center leading-tight">{m.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* Method-specific Details */}
+                        {paymentMethod === 'cash' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <Input
+                                    label="Paid Amount (LKR)"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder={totals.grand.toFixed(2)}
+                                    value={paidAmount}
+                                    onChange={(e) => setPaidAmount(e.target.value)}
+                                />
+                                <div className="rounded-lg bg-gray-50 border border-gray-200 px-3.5 py-2.5 flex flex-col justify-center">
+                                    <span className="text-[11px] text-gray-500">Order Total</span>
+                                    <span className="text-sm font-bold text-gray-900">{fmt(totals.grand)}</span>
+                                </div>
+                            </div>
+                        )}
+
+                        {paymentMethod === 'card' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <Input
+                                    label="Card / Terminal Reference"
+                                    placeholder="e.g. Auth Code / Slip # 49201"
+                                    value={referenceNumber}
+                                    onChange={(e) => setReferenceNumber(e.target.value)}
+                                />
+                                <Select
+                                    label="Paid From Bank Account"
+                                    placeholder="Select bank account..."
+                                    options={bankAccountOptions}
+                                    value={bankAccountId}
+                                    onChange={(e) => setBankAccountId(e.target.value)}
+                                />
+                                <Input
+                                    label="Paid Amount (LKR)"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder={totals.grand.toFixed(2)}
+                                    value={paidAmount}
+                                    onChange={(e) => setPaidAmount(e.target.value)}
+                                />
+                            </div>
+                        )}
+
+                        {paymentMethod === 'bank_transfer' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <Input
+                                    label="Bank Name"
+                                    placeholder="e.g. Commercial / BOC / Sampath"
+                                    value={bankName}
+                                    onChange={(e) => setBankName(e.target.value)}
+                                />
+                                <Input
+                                    label="Transfer Ref / Slip No."
+                                    placeholder="e.g. TXN9872145"
+                                    value={referenceNumber}
+                                    onChange={(e) => setReferenceNumber(e.target.value)}
+                                />
+                                <Select
+                                    label="Paid From Bank Account"
+                                    placeholder="Select bank account..."
+                                    options={bankAccountOptions}
+                                    value={bankAccountId}
+                                    onChange={(e) => setBankAccountId(e.target.value)}
+                                />
+                                <Input
+                                    label="Paid Amount (LKR)"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder={totals.grand.toFixed(2)}
+                                    value={paidAmount}
+                                    onChange={(e) => setPaidAmount(e.target.value)}
+                                />
+                            </div>
+                        )}
+
+                        {paymentMethod === 'cheque' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <Input
+                                    label="Cheque Number"
+                                    required
+                                    placeholder="e.g. CHQ-482910"
+                                    value={chequeNumber}
+                                    onChange={(e) => setChequeNumber(e.target.value)}
+                                />
+                                <Input
+                                    label="Cheque Date"
+                                    type="date"
+                                    value={chequeDate}
+                                    onChange={(e) => setChequeDate(e.target.value)}
+                                />
+                                <Input
+                                    label="Bank & Branch Name"
+                                    placeholder="e.g. HNB - Kollupitiya"
+                                    value={bankName}
+                                    onChange={(e) => setBankName(e.target.value)}
+                                />
+                                <Select
+                                    label="Bank Account"
+                                    placeholder="Select bank account..."
+                                    options={bankAccountOptions}
+                                    value={bankAccountId}
+                                    onChange={(e) => setBankAccountId(e.target.value)}
+                                />
+                                <Input
+                                    label="Cheque Amount (LKR)"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder={totals.grand.toFixed(2)}
+                                    value={paidAmount}
+                                    onChange={(e) => setPaidAmount(e.target.value)}
+                                />
+                            </div>
+                        )}
+
+                        {paymentMethod === 'credit' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <Input
+                                    label="Credit Days"
+                                    type="number"
+                                    min="0"
+                                    placeholder="e.g. 30"
+                                    value={creditDays}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setCreditDays(val);
+                                        const days = parseInt(val, 10);
+                                        if (!Number.isNaN(days) && days >= 0) {
+                                            const d = new Date();
+                                            d.setDate(d.getDate() + days);
+                                            setDueDate(d.toISOString().split('T')[0]);
+                                        }
+                                    }}
+                                />
+                                <Input
+                                    label="Due Date"
+                                    type="date"
+                                    value={dueDate}
+                                    onChange={(e) => setDueDate(e.target.value)}
+                                />
+                                <Input
+                                    label="Advance Paid (optional)"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder="0.00"
+                                    value={paidAmount}
+                                    onChange={(e) => setPaidAmount(e.target.value)}
+                                />
+                            </div>
+                        )}
+                    </Card>
+
+                    <Card className="p-6">
                         <h3 className="text-sm font-semibold text-gray-700 mb-4">Notes</h3>
                         <div className="space-y-4">
                             <Textarea label="Notes to Supplier" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -274,14 +576,23 @@ export default function PurchaseOrderFormPage() {
                         </div>
 
                         <div className="mt-6 space-y-2">
-                            <Button variant="primary" fullWidth onClick={() => submit(false)} loading={createMutation.isPending}
-                                disabled={!supplierId || !warehouseId || items.length === 0}>
-                                <Save size={16} className="mr-1.5" /> Create & Approve
-                            </Button>
-                            <Button variant="outline" fullWidth onClick={() => submit(true)} loading={createMutation.isPending}
-                                disabled={!supplierId || !warehouseId || items.length === 0}>
-                                Save as Draft
-                            </Button>
+                            {isEdit ? (
+                                <Button variant="primary" fullWidth onClick={() => submit(false)} loading={isSaving}
+                                    disabled={!supplierId || !warehouseId || items.length === 0}>
+                                    <Save size={16} className="mr-1.5" /> Save Changes
+                                </Button>
+                            ) : (
+                                <>
+                                    <Button variant="primary" fullWidth onClick={() => submit(false)} loading={isSaving}
+                                        disabled={!supplierId || !warehouseId || items.length === 0}>
+                                        <Save size={16} className="mr-1.5" /> Create &amp; Approve
+                                    </Button>
+                                    <Button variant="outline" fullWidth onClick={() => submit(true)} loading={isSaving}
+                                        disabled={!supplierId || !warehouseId || items.length === 0}>
+                                        Save as Draft
+                                    </Button>
+                                </>
+                            )}
                         </div>
                     </Card>
                 </div>

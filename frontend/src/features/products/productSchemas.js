@@ -14,7 +14,8 @@ export const productFormSchema = z.object({
     description: z.string().max(2000).optional().or(z.literal('')),
     categoryId: z.string().min(1, 'Category is required'),
     brandId: z.string().optional().or(z.literal('')),
-    type: z.enum(['manufactured', 'trading', 'service', 'bundle']),
+    supplierId: z.string().optional().or(z.literal('')),
+    type: z.enum(['manufactured', 'trading', 'service', 'bundle']).optional(),
     unitOfMeasure: z.string().min(1, 'Unit of measure is required'),
     basePrice: z.coerce.number().min(0, 'Selling Price must be 0 or greater'),
     buyingPrice: z.coerce.number().min(0, 'Buying Price must be 0 or greater').optional(),
@@ -60,7 +61,6 @@ export const productFormSchema = z.object({
 
 export const categoryFormSchema = z.object({
     name: z.string().min(1, 'Name is required').max(100),
-    code: z.string().min(1, 'Code is required').max(20),
     description: z.string().max(500).optional().or(z.literal('')),
     parentCategory: z.string().optional().or(z.literal('')),
     type: z.enum(['product', 'raw_material', 'both']),
@@ -69,7 +69,6 @@ export const categoryFormSchema = z.object({
 
 export const brandFormSchema = z.object({
     name: z.string().min(1, 'Name is required').max(100),
-    code: z.string().max(20).optional().or(z.literal('')),
     description: z.string().max(500).optional().or(z.literal('')),
     isOwnBrand: z.boolean().optional(),
     isActive: z.boolean().optional(),

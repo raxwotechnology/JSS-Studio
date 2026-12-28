@@ -1,5 +1,12 @@
 import express from 'express';
-import { createBankAccount, getBankAccounts, updateBankAccount, getBankAccountById, deleteBankAccount } from '../controllers/bankAccountController.js';
+import {
+    createBankAccount,
+    getBankAccounts,
+    updateBankAccount,
+    getBankAccountById,
+    deleteBankAccount,
+    getBankAccountTransactions,
+} from '../controllers/bankAccountController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
@@ -7,6 +14,8 @@ const router = express.Router();
 router.route('/')
     .get(protect, getBankAccounts)
     .post(protect, createBankAccount);
+
+router.get('/:id/transactions', protect, getBankAccountTransactions);
 
 router.route('/:id')
     .get(protect, getBankAccountById)

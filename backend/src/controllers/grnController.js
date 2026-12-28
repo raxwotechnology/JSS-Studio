@@ -1,8 +1,8 @@
 import asyncHandler from 'express-async-handler';
-import mongoose from 'mongoose';
 import GoodsReceiptNote from '../models/GoodsReceiptNote.js';
 import PurchaseOrder from '../models/PurchaseOrder.js';
 import { increaseStock, decreaseStock } from '../services/stockService.js';
+import { runTransaction } from '../utils/runTransaction.js';
 
 /**
  * Create a GRN — receives goods and increases stock atomically.
@@ -28,11 +28,10 @@ export const createGrn = asyncHandler(async (req, res) => {
     // Validate items against PO if available
     const poItemsMap = po ? new Map(po.items.map((i) => [i._id.toString(), i])) : null;
 
-    const session = await mongoose.startSession();
     let grn;
 
     try {
-        await session.withTransaction(async () => {
+        await runTransaction(async (session) => {
             // Build GRN line items
             const grnItems = items.map((item) => {
                 const poLine = (po && item.poLineItemId) ? poItemsMap.get(item.poLineItemId) : null;
@@ -153,8 +152,6 @@ export const createGrn = asyncHandler(async (req, res) => {
     } catch (err) {
         res.status(400);
         throw new Error(err.message || 'Failed to create GRN');
-    } finally {
-        session.endSession();
     }
 });
 
@@ -205,12 +202,52 @@ export const getGrnById = asyncHandler(async (req, res) => {
 });
 
 /**
+ * Update GRN metadata (supplier invoice/delivery note, date, transport, notes).
+ * Stock quantities are kept intact to preserve inventory audit integrity.
+ */
+export const updateGrn = asyncHandler(async (req, res) => {
+    const grn = await GoodsReceiptNote.findById(req.params.id);
+    if (!grn) { res.status(404); throw new Error('GRN not found'); }
+    if (grn.status === 'cancelled') {
+        res.status(400); throw new Error('Cannot edit a cancelled GRN');
+    }
+
+    const {
+        receiptDate,
+        supplierDeliveryNoteNumber,
+        supplierInvoiceNumber,
+        vehicleNumber,
+        driverName,
+        transportCompany,
+        notes,
+        discrepancyNotes,
+    } = req.body;
+
+    if (receiptDate !== undefined) grn.receiptDate = receiptDate ? new Date(receiptDate) : grn.receiptDate;
+    if (supplierDeliveryNoteNumber !== undefined) grn.supplierDeliveryNoteNumber = supplierDeliveryNoteNumber;
+    if (supplierInvoiceNumber !== undefined) grn.supplierInvoiceNumber = supplierInvoiceNumber;
+    if (vehicleNumber !== undefined) grn.vehicleNumber = vehicleNumber;
+    if (driverName !== undefined) grn.driverName = driverName;
+    if (transportCompany !== undefined) grn.transportCompany = transportCompany;
+    if (notes !== undefined) grn.notes = notes;
+    if (discrepancyNotes !== undefined) grn.discrepancyNotes = discrepancyNotes;
+
+    await grn.save();
+
+    const populated = await GoodsReceiptNote.findById(grn._id)
+        .populate('purchaseOrderId', 'poNumber poDate')
+        .populate('supplierId', 'displayName supplierCode')
+        .populate('warehouseId', 'name warehouseCode');
+
+    res.json({ success: true, message: 'GRN updated', data: populated });
+});
+
+/**
  * Cancel a GRN — reverses stock increase and updates linked PO.
  */
 export const cancelGrn = asyncHandler(async (req, res) => {
-    const session = await mongoose.startSession();
     try {
-        await session.withTransaction(async () => {
+        await runTransaction(async (session) => {
             const grn = await GoodsReceiptNote.findById(req.params.id).session(session);
             if (!grn) throw new Error('GRN not found');
             if (grn.status === 'cancelled') throw new Error('GRN already cancelled');
@@ -264,7 +301,5 @@ export const cancelGrn = asyncHandler(async (req, res) => {
     } catch (err) {
         res.status(400);
         throw new Error(err.message || 'Failed to cancel GRN');
-    } finally {
-        session.endSession();
     }
 });

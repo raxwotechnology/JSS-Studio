@@ -44,6 +44,7 @@ export const createSupplierSchema = z.object({
         creditLimit: z.number().min(0).optional(),
     }).optional(),
     defaultCurrency: z.string().optional(),
+    openingBalance: z.coerce.number().min(0).optional(),
     bankDetails: z.object({
         bankName: z.string().optional(),
         branchName: z.string().optional(),

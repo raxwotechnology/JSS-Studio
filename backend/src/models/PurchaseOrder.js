@@ -80,6 +80,21 @@ const purchaseOrderSchema = new mongoose.Schema({
         creditDays: Number,
         dueDate: Date,
     },
+    paymentMethod: {
+        type: String,
+        enum: ['cash', 'card', 'bank_transfer', 'cheque', 'credit'],
+        default: 'cash',
+    },
+    paymentDetails: {
+        bankAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'BankAccount' },
+        bankName: { type: String, trim: true },
+        referenceNumber: { type: String, trim: true },
+        chequeNumber: { type: String, trim: true },
+        chequeDate: Date,
+        creditDays: { type: Number, min: 0 },
+        dueDate: Date,
+        paidAmount: { type: Number, min: 0, default: 0 },
+    },
     shippingTerms: String, // FOB, CIF, EXW
 
     status: {

@@ -26,6 +26,19 @@ export const useCreatePurchaseOrder = () => {
     });
 };
 
+export const useUpdatePurchaseOrder = () => {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, data }) => purchaseOrdersApi.update(id, data),
+        onSuccess: (_data, vars) => {
+            qc.invalidateQueries({ queryKey: ['purchaseOrders'] });
+            qc.invalidateQueries({ queryKey: ['purchaseOrder', vars.id] });
+            toast.success('PO updated');
+        },
+        onError: (err) => toast.error(err.response?.data?.message || 'Failed to update PO'),
+    });
+};
+
 export const useChangePoStatus = () => {
     const qc = useQueryClient();
     return useMutation({

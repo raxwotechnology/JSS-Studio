@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Printer, ArrowLeft, FileText } from 'lucide-react';
+import { Printer, ArrowLeft, FileText, MessageSquare, Send, X } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { invoicesApi } from '../features/invoices/invoicesApi';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { getBluetoothPrintUrl } from '../utils/printHelpers';
@@ -18,6 +19,9 @@ const fmtDate = (d) => d ? new Date(d).toLocaleString('en-LK', {
 export default function ReceiptPrintPage() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const [showSmsBox, setShowSmsBox] = useState(false);
+    const [smsPhone, setSmsPhone] = useState('');
+    const [isSendingSms, setIsSendingSms] = useState(false);
 
     const { data: invoiceRes, isLoading } = useQuery({
         queryKey: ['invoice', id],
@@ -41,11 +45,36 @@ export default function ReceiptPrintPage() {
     // Auto-print when invoice data is ready
     useEffect(() => {
         if (!invoice) return;
+        if (invoice.customerSnapshot?.phone && !smsPhone) {
+            setSmsPhone(invoice.customerSnapshot.phone);
+        }
         const timer = setTimeout(() => {
             window.print();
         }, 600);
         return () => clearTimeout(timer);
     }, [invoice]);
+
+    const handleSendSms = async (e) => {
+        e.preventDefault();
+        if (!smsPhone.trim()) {
+            toast.error('Please enter a mobile number');
+            return;
+        }
+        setIsSendingSms(true);
+        try {
+            const res = await invoicesApi.sendSms(invoice._id, {
+                phone: smsPhone.trim(),
+                contactName: invoice.customerSnapshot?.name || 'Customer',
+                frontendBaseUrl: window.location.origin,
+            });
+            toast.success(`SMS bill sent to ${res.data?.recipient || smsPhone.trim()}`);
+            setShowSmsBox(false);
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Failed to send SMS');
+        } finally {
+            setIsSendingSms(false);
+        }
+    };
 
     if (isLoading || !invoice) {
         return (
@@ -95,6 +124,13 @@ export default function ReceiptPrintPage() {
                 </div>
                 <div className="flex gap-2">
                     <button
+                        type="button"
+                        onClick={() => setShowSmsBox((v) => !v)}
+                        className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700 active:scale-95 transition shadow"
+                    >
+                        <MessageSquare size={16} /> Send SMS
+                    </button>
+                    <button
                         onClick={() => {
                             const url = getBluetoothPrintUrl(invoice._id);
                             window.location.href = url;
@@ -111,6 +147,33 @@ export default function ReceiptPrintPage() {
                     </button>
                 </div>
             </div>
+
+            {showSmsBox && (
+                <div className="no-print fixed top-16 right-4 z-50 bg-white border border-gray-200 rounded-xl shadow-xl p-4 w-80">
+                    <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-gray-600">Send Bill & Link via SMS</span>
+                        <button type="button" onClick={() => setShowSmsBox(false)} className="text-gray-400 hover:text-gray-600">
+                            <X size={14} />
+                        </button>
+                    </div>
+                    <form onSubmit={handleSendSms} className="flex gap-2">
+                        <input
+                            type="tel"
+                            placeholder="07X XXX XXXX"
+                            value={smsPhone}
+                            onChange={(e) => setSmsPhone(e.target.value)}
+                            className="flex-1 px-3 py-2 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-purple-500"
+                        />
+                        <button
+                            type="submit"
+                            disabled={isSendingSms}
+                            className="px-3 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg flex items-center gap-1"
+                        >
+                            <Send size={13} /> {isSendingSms ? '...' : 'Send'}
+                        </button>
+                    </form>
+                </div>
+            )}
 
             {/* Receipt content - centered on screen, full-width when printing */}
             <div className="no-print pt-16 pb-8 flex justify-center">
@@ -224,6 +287,12 @@ export default function ReceiptPrintPage() {
                         <span>Total</span>
                         <span>{fmt(invoice.grandTotal)}</span>
                     </div>
+                    {invoice.returnCreditApplied > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '12px', color: '#c2410c' }}>
+                            <span style={{ textTransform: 'uppercase', fontSize: '10px', fontWeight: '700' }}>Return Credit</span>
+                            <span style={{ fontWeight: '700' }}>-{fmt(invoice.returnCreditApplied)}</span>
+                        </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '12px' }}>
                         <span style={{ textTransform: 'uppercase', color: '#555', fontSize: '10px' }}>Paid Amount</span>
                         <span style={{ fontWeight: '700' }}>{fmt(invoice.grandTotal)}</span>

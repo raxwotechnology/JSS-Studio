@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export default function Modal({ isOpen, onClose, title, children, size = 'md' }) {
@@ -33,16 +34,20 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
         '2xl': 'max-w-6xl',
     };
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+    return createPortal(
+        <div
+            className="fixed inset-0 z-50 m-0 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1px]"
+            onClick={onClose}
+        >
             <div
-                className={`bg-white rounded-lg shadow-xl w-full ${sizes[size]} max-h-[90vh] flex flex-col`}
+                className={`bg-white rounded-xl shadow-xl w-full ${sizes[size]} max-h-[92vh] flex flex-col overflow-hidden`}
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 shrink-0">
                     <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
                     <button
+                        type="button"
                         onClick={onClose}
                         className="text-gray-400 hover:text-gray-600 transition p-1 rounded hover:bg-gray-100"
                     >
@@ -53,6 +58,7 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
                 {/* Body */}
                 <div className="flex-1 overflow-y-auto">{children}</div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }

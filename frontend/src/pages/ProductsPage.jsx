@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { Eye, Plus, Search, Edit, Trash2, Package } from 'lucide-react';
+import {
+    Eye, Plus, Search, Edit, Trash2, Package,
+    FileSpreadsheet, FileText, Upload, Edit3, X,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -12,7 +16,13 @@ import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import ProductFormModal from '../features/products/ProductFormModal';
-import { useProducts, useCategories, useDeleteProduct } from '../features/products/useProducts';
+import ProductImportModal from '../features/products/ProductImportModal';
+import ProductBulkEditModal from '../features/products/ProductBulkEditModal';
+import { useProducts, useCategories, useBrands, useDeleteProduct } from '../features/products/useProducts';
+import { useSuppliers } from '../features/suppliers/useSuppliers';
+import { productsApi } from '../features/products/productsApi';
+import { useCompanySettings } from '../features/settings/useSettings';
+import { exportReportToExcel, exportReportToPdf } from '../utils/reportExport';
 import { useAuthStore } from '../store/authStore';
 
 const statusVariant = {
@@ -29,6 +39,8 @@ export default function ProductsPage() {
     const [filters, setFilters] = useState({
         search: '',
         categoryId: '',
+        brandId: '',
+        supplierId: '',
         status: '',
         page: 1,
         limit: 10,
@@ -37,9 +49,17 @@ export default function ProductsPage() {
     const [isView, setIsView] = useState(false);
     const [editingProduct, setEditingProduct] = useState(null);
     const [deletingProduct, setDeletingProduct] = useState(null);
+    const [exportingType, setExportingType] = useState(null); // 'excel' | 'pdf' | null
+    const [isImportOpen, setIsImportOpen] = useState(false);
+    const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
+    const [bulkEditProducts, setBulkEditProducts] = useState([]);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const { data, isLoading, isFetching } = useProducts(filters);
     const { data: categoriesData } = useCategories();
+    const { data: brandsData } = useBrands();
+    const { data: suppliersData } = useSuppliers({ limit: 500 });
+    const { data: settingsRes } = useCompanySettings();
     const deleteProduct = useDeleteProduct();
 
     const products = data?.data || [];
@@ -50,6 +70,24 @@ export default function ProductsPage() {
         value: c._id,
         label: c.name,
     }));
+    const brandOptions = (brandsData?.data || []).map((b) => ({
+        value: b._id,
+        label: b.name,
+    }));
+    const supplierOptions = (suppliersData?.data || []).map((s) => ({
+        value: s._id,
+        label: s.displayName || s.companyName || 'Unnamed',
+    }));
+
+    const hasActiveFilters = Boolean(
+        filters.search || filters.categoryId || filters.brandId || filters.supplierId || filters.status
+    );
+
+    const activeOnPage = products.filter((p) => p.status === 'active').length;
+    const callPriceOnPage = products.filter((p) => (p.callPrice || 0) > 0).length;
+    const avgSellPrice = products.length > 0
+        ? products.reduce((sum, p) => sum + (Number(p.basePrice) || 0), 0) / products.length
+        : 0;
 
     const formatPrice = (price) => {
         return new Intl.NumberFormat('en-LK', {
@@ -59,12 +97,73 @@ export default function ProductsPage() {
         }).format(price || 0);
     };
 
+    const allVisibleSelected =
+        products.length > 0 && products.every((p) => selectedIds.includes(p._id));
+
+    const toggleSelectAll = () => {
+        if (allVisibleSelected) {
+            const visibleSet = new Set(products.map((p) => p._id));
+            setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+        } else {
+            setSelectedIds((prev) => [...new Set([...prev, ...products.map((p) => p._id)])]);
+        }
+    };
+
+    const toggleSelectOne = (id) => {
+        setSelectedIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+        );
+    };
+
+    const openBulkEdit = (customList = null) => {
+        if (Array.isArray(customList) && customList.length > 0) {
+            setBulkEditProducts(customList);
+            setIsBulkEditOpen(true);
+            return;
+        }
+        const selected = products.filter((p) => selectedIds.includes(p._id));
+        const targets = selected.length > 0 ? selected : products;
+        if (targets.length === 0) {
+            toast.error('No products available to edit');
+            return;
+        }
+        setBulkEditProducts(targets);
+        setIsBulkEditOpen(true);
+    };
+
     const columns = [
+        ...(canManage
+            ? [
+                  {
+                      key: 'select',
+                      width: '44px',
+                      label: (
+                          <input
+                              type="checkbox"
+                              checked={allVisibleSelected}
+                              onChange={toggleSelectAll}
+                              className="w-4 h-4 rounded border-gray-300 text-[#0F2744] focus:ring-[#0F2744] cursor-pointer"
+                              aria-label="Select all products"
+                          />
+                      ),
+                      render: (row) => (
+                          <input
+                              type="checkbox"
+                              checked={selectedIds.includes(row._id)}
+                              onChange={() => toggleSelectOne(row._id)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-4 h-4 rounded border-gray-300 text-[#0F2744] focus:ring-[#0F2744] cursor-pointer"
+                              aria-label={`Select ${row.name}`}
+                          />
+                      ),
+                  },
+              ]
+            : []),
         {
             key: 'productCode',
             label: 'Code',
-            width: '120px',
-            render: (row) => <span className="font-mono text-xs">{row.productCode}</span>,
+            width: '110px',
+            render: (row) => <span className="text-xs font-medium text-gray-700 tabular-nums whitespace-nowrap">{row.productCode}</span>,
         },
         {
             key: 'name',
@@ -87,6 +186,11 @@ export default function ProductsPage() {
             render: (row) => row.brandId?.name || '—',
         },
         {
+            key: 'supplierId',
+            label: 'Supplier',
+            render: (row) => row.supplierId?.displayName || '—',
+        },
+        {
             key: 'purchasePrice',
             label: 'Purchase Price',
             render: (row) => <span className="font-medium">{formatPrice(row.purchasePrice || row.costs?.standardCost)}</span>,
@@ -103,7 +207,7 @@ export default function ProductsPage() {
                 <div className="flex flex-col">
                     <span className="font-medium text-amber-700">{formatPrice(row.callPrice)}</span>
                     {row.callPriceUpdatedAt && (
-                        <span className="text-[10px] text-gray-500 mt-0.5" title="Call Price Last Updated">
+                        <span className="text-[10px] text-gray-500 mt-0.5 whitespace-nowrap" title="Call Price Last Updated">
                             {new Date(row.callPriceUpdatedAt).toLocaleString()}
                         </span>
                     )}
@@ -180,45 +284,240 @@ export default function ProductsPage() {
         setEditingProduct(null); setIsView(false);
     };
 
+    const handleExport = async (type) => {
+        setExportingType(type);
+        try {
+            const res = await productsApi.list({
+                search: filters.search || undefined,
+                categoryId: filters.categoryId || undefined,
+                brandId: filters.brandId || undefined,
+                supplierId: filters.supplierId || undefined,
+                status: filters.status || undefined,
+                page: 1,
+                limit: 10000,
+            });
+            const exportItems = res?.data || [];
+            if (exportItems.length === 0) {
+                toast.error('No products to export');
+                return;
+            }
+
+            const s = settingsRes?.data || {};
+            const company = {
+                name: s.companyName || 'JSS Studio',
+                address: s.address || '',
+                phone: s.phone || '',
+                email: s.email || 'jssstudio@gmail.com',
+            };
+
+            const selectedCat = categoryOptions.find((c) => c.value === filters.categoryId)?.label || 'All Categories';
+            const selectedBrand = brandOptions.find((b) => b.value === filters.brandId)?.label;
+            const selectedSupplier = supplierOptions.find((sp) => sp.value === filters.supplierId)?.label;
+            const subtitleParts = [selectedCat];
+            if (selectedBrand) subtitleParts.push(`Brand: ${selectedBrand}`);
+            if (selectedSupplier) subtitleParts.push(`Supplier: ${selectedSupplier}`);
+            if (filters.status) subtitleParts.push(`Status: ${filters.status}`);
+            if (filters.search) subtitleParts.push(`Search: "${filters.search}"`);
+            const subtitle = subtitleParts.join(' • ');
+
+            const activeCount = exportItems.filter((p) => p.status === 'active').length;
+            const withCallPriceCount = exportItems.filter((p) => (p.callPrice || 0) > 0).length;
+            const totalSellValue = exportItems.reduce((sum, p) => sum + (Number(p.basePrice) || 0), 0);
+
+            const summary = [
+                { label: 'Total Products', value: exportItems.length },
+                { label: 'Active Products', value: activeCount },
+                { label: 'With Call Price', value: withCallPriceCount },
+                { label: 'Avg. Sell Price', value: formatPrice(totalSellValue / exportItems.length) },
+            ];
+
+            const headers = [
+                'Code',
+                'Product Name',
+                'SKU',
+                'Category',
+                'Brand',
+                'Supplier',
+                'Purchase Price (LKR)',
+                'Sell Price (LKR)',
+                'Call Price (LKR)',
+                'Profit (%)',
+                'Status',
+            ];
+
+            const rows = exportItems.map((r) => {
+                const purchasePrice = Number(r.purchasePrice || r.costs?.standardCost || 0);
+                const sellPrice = Number(r.basePrice || 0);
+                const callPrice = Number(r.callPrice || 0);
+                const cost = Number(r.costs?.standardCost || r.purchasePrice || 0);
+                const profit = cost > 0 ? `${(((sellPrice - cost) / cost) * 100).toFixed(1)}%` : '—';
+                return [
+                    r.productCode || '',
+                    r.name || '',
+                    r.sku || '—',
+                    r.categoryId?.name || '—',
+                    r.brandId?.name || '—',
+                    r.supplierId?.displayName || '—',
+                    purchasePrice > 0 ? purchasePrice.toFixed(2) : '0.00',
+                    sellPrice.toFixed(2),
+                    callPrice > 0 ? callPrice.toFixed(2) : '—',
+                    profit,
+                    r.status || '',
+                ];
+            });
+
+            if (type === 'excel') {
+                await exportReportToExcel({
+                    title: 'Product Catalog Report',
+                    subtitle,
+                    filename: 'products-report',
+                    companyName: company.name,
+                    summary,
+                    sheets: [{ name: 'Products', headers, rows }],
+                });
+                toast.success('Excel report downloaded');
+            } else {
+                await exportReportToPdf({
+                    title: 'Product Catalog Report',
+                    subtitle,
+                    filename: 'products-report',
+                    company,
+                    summary,
+                    sections: [{ title: 'Product Catalog', headers, rows }],
+                    orientation: 'landscape',
+                });
+                toast.success('PDF report downloaded');
+            }
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Failed to export products');
+        } finally {
+            setExportingType(null);
+        }
+    };
+
     return (
         <div>
             <PageHeader
                 title="Products"
                 description="Manage your product catalog"
                 actions={
-                    canManage && (
-                        <Button variant="primary" onClick={() => setIsFormOpen(true)}>
-                            <Plus size={16} className="mr-1.5" />
-                            Add Product
+                    <div className="flex flex-wrap gap-2">
+                        {canManage && (
+                            <>
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setIsImportOpen(true)}
+                                    className="border-[#EA6A12]/50 text-[#EA6A12] hover:bg-orange-50"
+                                >
+                                    <Upload size={16} className="mr-1.5" /> Import Excel
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    onClick={() => openBulkEdit()}
+                                    disabled={products.length === 0}
+                                    className="border-[#0F2744]/30 text-[#0F2744] hover:bg-[#0F2744]/5"
+                                >
+                                    <Edit3 size={16} className="mr-1.5" />
+                                    Bulk Edit{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+                                </Button>
+                            </>
+                        )}
+                        <Button
+                            variant="excel"
+                            onClick={() => handleExport('excel')}
+                            loading={exportingType === 'excel'}
+                            disabled={!!exportingType || total === 0}
+                        >
+                            <FileSpreadsheet size={16} className="mr-1.5" /> Export Excel
                         </Button>
-                    )
+                        <Button
+                            variant="danger"
+                            onClick={() => handleExport('pdf')}
+                            loading={exportingType === 'pdf'}
+                            disabled={!!exportingType || total === 0}
+                        >
+                            <FileText size={16} className="mr-1.5" /> Export PDF
+                        </Button>
+                        {canManage && (
+                            <Button variant="primary" onClick={() => setIsFormOpen(true)}>
+                                <Plus size={16} className="mr-1.5" />
+                                Add Product
+                            </Button>
+                        )}
+                    </div>
                 }
             />
 
+            {/* Overview boxes */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Total Products</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{total}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Matching filter</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Active</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{activeOnPage}</p>
+                    <p className="text-xs opacity-75 mt-0.5">On this page</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-yellow-50 text-yellow-700 border-yellow-200 min-w-0">
+                    <p className="text-xs font-medium">With Call Price</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{callPriceOnPage}</p>
+                    <p className="text-xs opacity-75 mt-0.5">On this page</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 min-w-0">
+                    <p className="text-xs font-medium">Avg. Sell Price</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate" title={formatPrice(avgSellPrice)}>
+                        {formatPrice(avgSellPrice)}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Shown products</p>
+                </div>
+            </div>
+
             <Card>
                 {/* Filters */}
-                <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3">
+                <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3 items-center">
                     <div className="relative flex-1 min-w-[200px]">
                         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                         <input
                             type="text"
                             placeholder="Search by name, SKU, code..."
-                            className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 text-sm"
+                            className="w-full h-[40px] pl-9 pr-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 text-[13px]"
                             value={filters.search}
                             onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
                         />
                     </div>
-                    <div className="w-48">
-                        <Select disabled={isView} 
+                    <div className="w-44">
+                        <Select
                             placeholder="All Categories"
+                            selectClassName="text-[13px] py-2 h-[40px]"
                             options={categoryOptions}
                             value={filters.categoryId}
                             onChange={(e) => setFilters((f) => ({ ...f, categoryId: e.target.value, page: 1 }))}
                         />
                     </div>
                     <div className="w-40">
-                        <Select disabled={isView} 
+                        <Select
+                            placeholder="All Brands"
+                            selectClassName="text-[13px] py-2 h-[40px]"
+                            options={brandOptions}
+                            value={filters.brandId}
+                            onChange={(e) => setFilters((f) => ({ ...f, brandId: e.target.value, page: 1 }))}
+                        />
+                    </div>
+                    <div className="w-44">
+                        <Select
+                            placeholder="All Suppliers"
+                            selectClassName="text-[13px] py-2 h-[40px]"
+                            options={supplierOptions}
+                            value={filters.supplierId}
+                            onChange={(e) => setFilters((f) => ({ ...f, supplierId: e.target.value, page: 1 }))}
+                        />
+                    </div>
+                    <div className="w-36">
+                        <Select
                             placeholder="All Statuses"
+                            selectClassName="text-[13px] py-2 h-[40px]"
                             options={[
                                 { value: 'active', label: 'Active' },
                                 { value: 'inactive', label: 'Inactive' },
@@ -229,7 +528,52 @@ export default function ProductsPage() {
                             onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
                         />
                     </div>
+                    {hasActiveFilters && (
+                        <Button
+                            variant="outline"
+                            className="h-[40px] text-[13px] shrink-0"
+                            onClick={() =>
+                                setFilters((f) => ({
+                                    ...f,
+                                    search: '',
+                                    categoryId: '',
+                                    brandId: '',
+                                    supplierId: '',
+                                    status: '',
+                                    page: 1,
+                                }))
+                            }
+                        >
+                            <X size={14} className="mr-1" /> Reset
+                        </Button>
+                    )}
                 </div>
+
+                {/* Bulk Selection Bar */}
+                {canManage && selectedIds.length > 0 && (
+                    <div className="px-4 py-2.5 bg-blue-50/80 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#0F2744]">
+                            {selectedIds.length} product(s) selected
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() => openBulkEdit()}
+                                className="bg-[#0F2744] hover:bg-[#16365e] text-white"
+                            >
+                                <Edit3 size={14} className="mr-1" /> Bulk Edit Selected
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setSelectedIds([])}
+                            >
+                                <X size={14} className="mr-1" /> Clear
+                            </Button>
+                        </div>
+                    </div>
+                )}
 
                 {/* Table / Empty / Loading */}
                 {isLoading ? (
@@ -273,6 +617,22 @@ export default function ProductsPage() {
                 isOpen={isFormOpen}
                 onClose={handleClose}
                 product={editingProduct}
+            />
+
+            <ProductImportModal
+                isOpen={isImportOpen}
+                onClose={() => setIsImportOpen(false)}
+                onImportedBulkEdit={(importedProducts) => openBulkEdit(importedProducts)}
+            />
+
+            <ProductBulkEditModal
+                isOpen={isBulkEditOpen}
+                onClose={() => {
+                    setIsBulkEditOpen(false);
+                    setBulkEditProducts([]);
+                    setSelectedIds([]);
+                }}
+                products={bulkEditProducts}
             />
 
             <ConfirmDialog

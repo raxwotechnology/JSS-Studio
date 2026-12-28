@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { Plus, CheckCircle, XCircle, Ban, Plane } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Plus, CheckCircle, XCircle, Ban, Plane, ShieldCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import api from '../api/axios';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -13,6 +16,7 @@ import Textarea from '../components/ui/Textarea';
 import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
 import Pagination from '../components/ui/Pagination';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useLeaves, useCreateLeave, useLeaveActions, useEmployees } from '../features/hr/useHr';
 import { useAuthStore } from '../store/authStore';
 
@@ -21,6 +25,7 @@ const statusVariant = {
 };
 
 export default function LeaveRequestsPage() {
+    const navigate = useNavigate();
     const { user } = useAuthStore();
     const canApprove = ['admin', 'manager'].includes(user?.role);
 
@@ -36,6 +41,12 @@ export default function LeaveRequestsPage() {
 
     const { data } = useLeaves(filters);
     const { data: empData } = useEmployees({ status: 'active', limit: 500 });
+    const { data: empBalanceRes } = useQuery({
+        queryKey: ['leave-balance', form.employeeId],
+        queryFn: async () => (await api.get('/hr/leaves/my-balance', { params: { employeeId: form.employeeId } })).data,
+        enabled: isFormOpen && !!form.employeeId,
+    });
+    const empBalance = empBalanceRes?.data;
     const createM = useCreateLeave();
     const actions = useLeaveActions();
 
@@ -111,12 +122,52 @@ export default function LeaveRequestsPage() {
         },
     ];
 
+    const exportSummary = [
+        { label: 'Total Requests (shown)', value: leaves.length },
+        { label: 'Approved', value: leaves.filter((l) => l.status === 'approved').length },
+        { label: 'Pending', value: leaves.filter((l) => l.status === 'pending').length },
+        { label: 'Total Leave Days', value: leaves.reduce((s, l) => s + (l.numberOfDays || 0), 0) },
+    ];
+    const exportSections = [{
+        title: 'Leave Requests',
+        headers: ['Ref #', 'Code', 'Employee', 'Type', 'From Date', 'To Date', 'Days', 'Reason', 'Status'],
+        rows: leaves.map((r) => [
+            r.leaveNumber || '',
+            r.employeeCode || '',
+            r.employeeName || '',
+            r.leaveType || '',
+            r.fromDate ? new Date(r.fromDate).toLocaleDateString('en-LK') : '',
+            r.toDate ? new Date(r.toDate).toLocaleDateString('en-LK') : '',
+            r.numberOfDays || 0,
+            r.reason || '',
+            r.status || '',
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader title="Leave Requests" description="Manage employee leave applications"
-                actions={<Button variant="primary" onClick={() => setIsFormOpen(true)}>
-                    <Plus size={16} className="mr-1.5" /> Request Leave
-                </Button>} />
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Leave Requests Report"
+                            subtitle={filters.status ? `Status: ${filters.status}` : 'All Statuses'}
+                            filename="leave-requests-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={leaves.length === 0}
+                        />
+                        {canApprove && (
+                            <Button variant="outline" onClick={() => navigate('/hr-operations?tab=leave_policies')}>
+                                <ShieldCheck size={16} className="mr-1.5" /> Leave Policies
+                            </Button>
+                        )}
+                        <Button variant="primary" onClick={() => setIsFormOpen(true)}>
+                            <Plus size={16} className="mr-1.5" /> Request Leave
+                        </Button>
+                    </>
+                } />
 
             <Card>
                 <div className="p-4 border-b flex gap-3">
@@ -130,6 +181,17 @@ export default function LeaveRequestsPage() {
                             ]}
                             value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))} />
                     </div>
+                    {filters.status && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFilters({ status: '', page: 1, limit: 20 })}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
                 {leaves.length === 0
                     ? <EmptyState icon={Plane} title="No leave requests" description="Submit a leave request" />
@@ -145,6 +207,25 @@ export default function LeaveRequestsPage() {
                     <Select label="Employee" required placeholder="Select..."
                         options={empOptions} value={form.employeeId}
                         onChange={(e) => setForm((f) => ({ ...f, employeeId: e.target.value }))} />
+                    {empBalance && (
+                        <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-3 text-xs space-y-1.5">
+                            <div className="flex items-center justify-between">
+                                <span className="font-semibold text-[#0F2744]">
+                                    Policy: {empBalance.policyName}
+                                </span>
+                                {empBalance.excessLeaveDeduction && (
+                                    <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+                                        Excess deducted in payroll
+                                    </span>
+                                )}
+                            </div>
+                            <div className="flex flex-wrap gap-3 text-gray-700">
+                                <span>Annual: <strong>{empBalance.remaining?.annual ?? 0}/{empBalance.quotas?.annual ?? 0}d</strong></span>
+                                <span>Sick: <strong>{empBalance.remaining?.sick ?? 0}/{empBalance.quotas?.sick ?? 0}d</strong></span>
+                                <span>Casual: <strong>{empBalance.remaining?.casual ?? 0}/{empBalance.quotas?.casual ?? 0}d</strong></span>
+                            </div>
+                        </div>
+                    )}
                     <div className="grid grid-cols-2 gap-4">
                         <Select label="Leave Type"
                             options={[

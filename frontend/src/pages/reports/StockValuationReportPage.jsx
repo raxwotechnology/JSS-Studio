@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download } from 'lucide-react';
+import { ArrowLeft, Download, X } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 
 import PageHeader from '../../components/ui/PageHeader';
@@ -9,6 +9,7 @@ import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
 import Table from '../../components/ui/Table';
 import Badge from '../../components/ui/Badge';
+import ReportExportButtons from '../../components/reports/ReportExportButtons';
 import { useStockValuation } from '../../features/reports/useReports';
 import { useWarehouses } from '../../features/warehouses/useWarehouses';
 
@@ -58,20 +59,52 @@ export default function StockValuationReportPage() {
         <div>
             <PageHeader title="Stock Valuation" description="Total inventory value"
                 actions={
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         <Button variant="outline" onClick={() => navigate('/reports')}>
                             <ArrowLeft size={16} className="mr-1.5" /> Back
                         </Button>
-                        <Button variant="outline" onClick={exportCsv} disabled={!report}>
-                            <Download size={16} className="mr-1.5" /> Export CSV
-                        </Button>
+                        <ReportExportButtons
+                            title="Stock Valuation Report"
+                            subtitle={warehouseId ? (warehouses.find((w) => w._id === warehouseId)?.name || 'Selected Warehouse') : 'All Warehouses'}
+                            filename="stock-valuation"
+                            disabled={!report}
+                            orientation="landscape"
+                            summary={report ? [
+                                { label: 'Total Stock Value', value: fmt(report.summary.totalValue) },
+                                { label: 'Total Units', value: fmtNum(report.summary.totalUnits) },
+                                { label: 'Stock Items', value: report.summary.productCount },
+                            ] : []}
+                            sections={report ? [
+                                {
+                                    title: 'Inventory Valuation Details',
+                                    headers: ['Code', 'Product Name', 'Type', 'Warehouse', 'On Hand', 'Reserved', 'Available', 'Cost/Unit', 'Total Value'],
+                                    rows: (report.items || []).map((r) => [
+                                        r.productCode, r.productName, r.productType, r.warehouseName,
+                                        r.onHand, r.reserved, r.available, (r.costPerUnit || 0).toFixed(2), (r.totalValue || 0).toFixed(2),
+                                    ]),
+                                },
+                            ] : []}
+                        />
                     </div>
                 } />
 
             <Card className="p-4 mb-4">
-                <div className="w-64">
-                    <Select label="Warehouse" options={warehouseOptions}
-                        value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} />
+                <div className="flex flex-wrap items-end gap-3">
+                    <div className="w-64">
+                        <Select label="Warehouse" options={warehouseOptions}
+                            value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} />
+                    </div>
+                    {warehouseId && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setWarehouseId('')}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
             </Card>
 

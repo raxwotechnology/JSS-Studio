@@ -8,6 +8,9 @@ const expenseSchema = new mongoose.Schema({
     amount: { type: Number, required: true, min: 0 },
     paymentMethod: { type: String, enum: ['cash', 'bank_transfer', 'cheque', 'card', 'other'], default: 'cash' },
     reference: { type: String, trim: true },
+    bankName: { type: String, trim: true },
+    chequeNumber: { type: String, trim: true },
+    chequeDate: { type: Date },
     description: { type: String, trim: true },
     
     // If paid via POS cash drawer

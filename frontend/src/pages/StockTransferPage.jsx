@@ -41,13 +41,20 @@ export default function StockTransferPage() {
         value: w._id, label: `${w.name} (${w.warehouseCode})`,
     }));
 
-    const availableProducts = (stockData?.data || [])
-        .filter((s) => (s.quantities.onHand - s.quantities.reserved) > 0)
-        .map((s) => ({
-            value: s.productId._id,
-            label: `${s.productName} — Available: ${s.quantities.onHand - s.quantities.reserved}`,
-            available: s.quantities.onHand - s.quantities.reserved,
-        }));
+    const availableProducts = (Array.isArray(stockData?.data) ? stockData.data : [])
+        .map((s) => {
+            const id = typeof s?.productId === 'object' ? s.productId?._id : s?.productId;
+            if (!id) return null;
+            const available = Number(s?.quantities?.onHand ?? 0) - Number(s?.quantities?.reserved ?? 0);
+            if (available <= 0) return null;
+            const name = s?.productName || s?.productId?.name || 'Unnamed Product';
+            return {
+                value: String(id),
+                label: `${name} — Available: ${available}`,
+                available,
+            };
+        })
+        .filter(Boolean);
 
     const addLine = () => setLines([...lines, { productId: '', quantity: '' }]);
     const removeLine = (idx) => setLines(lines.filter((_, i) => i !== idx));

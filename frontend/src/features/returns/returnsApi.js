@@ -4,6 +4,7 @@ export const returnsApi = {
     list: async (params = {}) => (await api.get('/customer-returns', { params })).data,
     getById: async (id) => (await api.get(`/customer-returns/${id}`)).data,
     create: async (data) => (await api.post('/customer-returns', data)).data,
+    update: async (id, data) => (await api.put(`/customer-returns/${id}`, data)).data,
     approve: async (id) => (await api.patch(`/customer-returns/${id}/approve`)).data,
     reject: async (id, reason) => (await api.patch(`/customer-returns/${id}/reject`, { reason })).data,
     receive: async (id, data) => (await api.patch(`/customer-returns/${id}/receive`, data)).data,
@@ -17,6 +18,9 @@ export const creditNotesApi = {
     getById: async (id) => (await api.get(`/credit-notes/${id}`)).data,
     create: async (data) => (await api.post('/credit-notes', data)).data,
     apply: async (id, data) => (await api.post(`/credit-notes/${id}/apply`, data)).data,
+    // Credit Sales (Naya Potha)
+    getCreditSales: async (params = {}) => (await api.get('/credit-notes/credit-sales', { params })).data,
+    recordPayment: async (invoiceId, data) => (await api.post(`/credit-notes/credit-sales/${invoiceId}/payment`, data)).data,
 };
 
 export const damagesApi = {
@@ -31,6 +35,8 @@ export const supplierReturnsApi = {
     list: async (params = {}) => (await api.get('/supplier-returns', { params })).data,
     getById: async (id) => (await api.get(`/supplier-returns/${id}`)).data,
     create: async (data) => (await api.post('/supplier-returns', data)).data,
+    update: async (id, data) => (await api.put(`/supplier-returns/${id}`, data)).data,
+    delete: async (id) => (await api.delete(`/supplier-returns/${id}`)).data,
     send: async (id) => (await api.patch(`/supplier-returns/${id}/send`)).data,
     recordCredit: async (id, data) => (await api.patch(`/supplier-returns/${id}/record-credit`, data)).data,
 };
