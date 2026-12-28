@@ -31,10 +31,25 @@ const adjustmentReasons = [
 export default function StockAdjustmentPage() {
     const navigate = useNavigate();
     const { user } = useAuthStore();
-    
-    const canAdjust = user?.role === 'admin' || 
-                    user?.role === 'inventory_admin' || 
-                    user?.permissions?.includes('adjust_stock');
+
+    const canAdjust =
+        user?.role === 'admin' ||
+        user?.role === 'inventory_admin' ||
+        user?.permissions?.includes('adjust_stock');
+
+    const [warehouseId, setWarehouseId] = useState('');
+    const [notes, setNotes] = useState('');
+    const [lines, setLines] = useState([{ productId: '', adjustmentQuantity: '', reason: 'physical_count' }]);
+
+    const { data: warehousesData } = useWarehouses({ isActive: true });
+    const mutation = useAdjustStock();
+    const { isVerifyModalOpen, requestAdminVerify, handleVerified, closeVerifyModal } = useAdminVerify();
+
+    const { data: stockData, isLoading: isStockLoading } = useQuery({
+        queryKey: ['stock', 'source', warehouseId],
+        queryFn: () => stockApi.list({ warehouseId, limit: 500 }),
+        enabled: canAdjust && !!warehouseId,
+    });
 
     if (!canAdjust) {
         return (
@@ -49,29 +64,23 @@ export default function StockAdjustmentPage() {
         );
     }
 
-    const [warehouseId, setWarehouseId] = useState('');
-    const [notes, setNotes] = useState('');
-    const [lines, setLines] = useState([{ productId: '', adjustmentQuantity: '', reason: 'physical_count' }]);
-
-    const { data: warehousesData } = useWarehouses({ isActive: true });
-    const mutation = useAdjustStock();
-    const { isVerifyModalOpen, requestAdminVerify, handleVerified, closeVerifyModal } = useAdminVerify();
-
-    const { data: stockData } = useQuery({
-        queryKey: ['stock', 'source', warehouseId],
-        queryFn: () => stockApi.list({ warehouseId, limit: 500 }),
-        enabled: !!warehouseId,
-    });
-
     const warehouseOptions = (warehousesData?.data || []).map((w) => ({
         value: w._id, label: `${w.name} (${w.warehouseCode})`,
     }));
 
-    const productOptions = (stockData?.data || []).map((s) => ({
-        value: s.productId._id,
-        label: `${s.productName} — On hand: ${s.quantities.onHand}`,
-        onHand: s.quantities.onHand,
-    }));
+    const productOptions = (Array.isArray(stockData?.data) ? stockData.data : [])
+        .map((s) => {
+            const id = typeof s?.productId === 'object' ? s.productId?._id : s?.productId;
+            if (!id) return null;
+            const onHand = Number(s?.quantities?.onHand ?? 0);
+            const name = s?.productName || s?.productId?.name || 'Unnamed Product';
+            return {
+                value: String(id),
+                label: `${name} — On hand: ${onHand}`,
+                onHand,
+            };
+        })
+        .filter(Boolean);
 
     const addLine = () => setLines([...lines, { productId: '', adjustmentQuantity: '', reason: 'physical_count' }]);
     const removeLine = (idx) => setLines(lines.filter((_, i) => i !== idx));
@@ -142,6 +151,10 @@ export default function StockAdjustmentPage() {
 
                         {!warehouseId ? (
                             <p className="text-sm text-gray-500 text-center py-8">Select warehouse first</p>
+                        ) : isStockLoading ? (
+                            <p className="text-sm text-gray-500 text-center py-8">Loading products...</p>
+                        ) : productOptions.length === 0 ? (
+                            <p className="text-sm text-gray-500 text-center py-8">No stock records found in this warehouse. Add Opening Stock first.</p>
                         ) : (
                             <div className="space-y-3">
                                 {lines.map((line, idx) => {

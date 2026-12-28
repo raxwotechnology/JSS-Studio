@@ -69,12 +69,28 @@ export const useProcessPayroll = () => { const qc = useQueryClient(); return use
 export const usePayrollActions = () => {
     const qc = useQueryClient();
     return {
-        approve: useMutation({ mutationFn: payrollApi.approve, onSuccess: () => { invalidate(qc, ['payrolls', 'payroll'])(); toast.success('Approved'); }, onError: onErr }),
-        markPaid: useMutation({ mutationFn: payrollApi.markPaid, onSuccess: () => { invalidate(qc, ['payrolls', 'payroll'])(); toast.success('Marked as paid'); }, onError: onErr }),
+        approve: useMutation({ mutationFn: payrollApi.approve, onSuccess: () => { invalidate(qc, ['payrolls', 'payroll', 'epf-etf'])(); toast.success('Approved'); }, onError: onErr }),
+        markPaid: useMutation({
+            mutationFn: payrollApi.markPaid,
+            onSuccess: () => {
+                invalidate(qc, ['payrolls', 'payroll', 'payroll-payments', 'epf-etf', 'employee-finance-history', 'hr-loans', 'hr-advances', 'bank-accounts', 'expenses'])();
+                toast.success('Payroll paid & synced with Loans, Advances & Expenses');
+            },
+            onError: onErr,
+        }),
     };
 };
 export const usePayslip = (payrollId, employeeId) => useQuery({
     queryKey: ['payslip', payrollId, employeeId],
     queryFn: () => payrollApi.getPayslip(payrollId, employeeId),
     enabled: !!payrollId && !!employeeId,
+});
+export const useEmployeeFinanceHistory = (employeeId) => useQuery({
+    queryKey: ['employee-finance-history', employeeId],
+    queryFn: () => payrollApi.getEmployeeHistory(employeeId),
+    enabled: !!employeeId,
+});
+export const usePreviewPayslip = () => useMutation({
+    mutationFn: payrollApi.preview,
+    onError: onErr,
 });

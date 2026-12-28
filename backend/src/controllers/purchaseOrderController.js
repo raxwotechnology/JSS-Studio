@@ -5,7 +5,7 @@ import Product from '../models/Product.js';
 import Warehouse from '../models/Warehouse.js';
 
 export const createPurchaseOrder = asyncHandler(async (req, res) => {
-    const { supplierId, deliverTo, items, ...rest } = req.body;
+    const { supplierId, deliverTo, items, paymentMethod, paymentDetails, ...rest } = req.body;
 
     const supplier = await Supplier.findById(supplierId);
     if (!supplier) { res.status(404); throw new Error('Supplier not found'); }
@@ -39,6 +39,31 @@ export const createPurchaseOrder = asyncHandler(async (req, res) => {
         };
     });
 
+    const cleanPaymentDetails = paymentDetails
+        ? {
+              ...(paymentDetails.bankAccountId ? { bankAccountId: paymentDetails.bankAccountId } : {}),
+              ...(paymentDetails.bankName ? { bankName: paymentDetails.bankName.trim() } : {}),
+              ...(paymentDetails.referenceNumber ? { referenceNumber: paymentDetails.referenceNumber.trim() } : {}),
+              ...(paymentDetails.chequeNumber ? { chequeNumber: paymentDetails.chequeNumber.trim() } : {}),
+              ...(paymentDetails.chequeDate ? { chequeDate: new Date(paymentDetails.chequeDate) } : {}),
+              ...(paymentDetails.creditDays !== undefined && paymentDetails.creditDays !== ''
+                  ? { creditDays: Number(paymentDetails.creditDays) || 0 }
+                  : {}),
+              ...(paymentDetails.dueDate ? { dueDate: new Date(paymentDetails.dueDate) } : {}),
+              paidAmount: Number(paymentDetails.paidAmount) || 0,
+          }
+        : undefined;
+
+    const resolvedPaymentMethod = paymentMethod || 'cash';
+    const resolvedTermsType =
+        resolvedPaymentMethod === 'credit'
+            ? 'credit'
+            : supplier.paymentTerms?.type || 'cod';
+    const resolvedCreditDays =
+        resolvedPaymentMethod === 'credit'
+            ? cleanPaymentDetails?.creditDays ?? supplier.paymentTerms?.creditDays ?? 0
+            : supplier.paymentTerms?.creditDays || 0;
+
     const po = new PurchaseOrder({
         supplierId: supplier._id,
         supplierSnapshot: {
@@ -55,9 +80,12 @@ export const createPurchaseOrder = asyncHandler(async (req, res) => {
             address: warehouse.address,
         },
         paymentTerms: {
-            type: supplier.paymentTerms?.type || 'credit',
-            creditDays: supplier.paymentTerms?.creditDays || 0,
+            type: resolvedTermsType,
+            creditDays: resolvedCreditDays,
+            ...(cleanPaymentDetails?.dueDate ? { dueDate: cleanPaymentDetails.dueDate } : {}),
         },
+        paymentMethod: resolvedPaymentMethod,
+        ...(cleanPaymentDetails ? { paymentDetails: cleanPaymentDetails } : {}),
         items: enrichedItems,
         ...rest,
         createdBy: req.user._id,
@@ -123,6 +151,7 @@ export const getPurchaseOrderById = asyncHandler(async (req, res) => {
         .populate('approvedBy', 'firstName lastName')
         .populate('cancelledBy', 'firstName lastName')
         .populate('createdBy', 'firstName lastName')
+        .populate('paymentDetails.bankAccountId', 'accountName bankName accountNumber')
         .populate('grns');
 
     if (!po) { res.status(404); throw new Error('Purchase order not found'); }
@@ -133,7 +162,7 @@ export const updatePurchaseOrder = asyncHandler(async (req, res) => {
     const po = await PurchaseOrder.findById(req.params.id);
     if (!po) { res.status(404); throw new Error('Purchase order not found'); }
 
-    if (!['draft', 'pending_approval'].includes(po.status)) {
+    if (!['draft', 'pending_approval', 'approved', 'sent'].includes(po.status)) {
         res.status(400);
         throw new Error(`Cannot edit PO with status '${po.status}'`);
     }
@@ -205,10 +234,11 @@ export const changePurchaseOrderStatus = asyncHandler(async (req, res) => {
 export const deletePurchaseOrder = asyncHandler(async (req, res) => {
     const po = await PurchaseOrder.findById(req.params.id);
     if (!po) { res.status(404); throw new Error('Purchase order not found'); }
-    if (po.status !== 'draft') {
-        res.status(400); throw new Error('Only draft POs can be deleted');
+    if (['partially_received', 'fully_received', 'closed'].includes(po.status) || (po.receiptCompletionPercent || 0) > 0) {
+        res.status(400);
+        throw new Error('Cannot delete a purchase order that already has received goods');
     }
     po.deletedAt = new Date();
     await po.save();
-    res.json({ success: true, message: 'Draft PO deleted' });
+    res.json({ success: true, message: 'Purchase order deleted' });
 });

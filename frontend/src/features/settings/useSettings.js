@@ -17,3 +17,39 @@ export const useUpdateCompanySettings = () => {
         },
     });
 };
+
+export const useSmsSettings = (enabled = true) => {
+    return useQuery({
+        queryKey: ['sms-settings'],
+        queryFn: settingsApi.getSmsSettings,
+        enabled,
+    });
+};
+
+export const useUpdateSmsSettings = () => {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: settingsApi.updateSmsSettings,
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ['sms-settings'] });
+        },
+    });
+};
+
+export const useEmailSettings = (enabled = true) => {
+    return useQuery({
+        queryKey: ['email-settings'],
+        queryFn: settingsApi.getEmailSettings,
+        enabled,
+    });
+};
+
+export const useUpdateEmailSettings = () => {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: settingsApi.updateEmailSettings,
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ['email-settings'] });
+        },
+    });
+};

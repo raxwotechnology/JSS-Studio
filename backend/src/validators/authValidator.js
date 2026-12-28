@@ -14,6 +14,16 @@ export const registerSchema = z.object({
         'admin', 'manager', 'accountant', 'sales_manager', 'sales_rep', 
         'warehouse_staff', 'production_staff', 'staff', 'customer', 'inventory_admin'
     ]).optional(),
+    nic: z.string().optional(),
+    address: z.string().optional(),
+    useCustomAccess: z.boolean().optional(),
+    allowedModules: z.array(z.enum([
+        'dashboard', 'customers', 'suppliers', 'sales', 'inventory',
+        'procurement', 'finance', 'production', 'hr', 'analytics', 'settings',
+    ])).optional(),
+    permissions: z.array(z.enum([
+        'adjust_stock', 'manage_prices', 'approve_po', 'manage_users',
+    ])).optional(),
 });
 
 export const loginSchema = z.object({

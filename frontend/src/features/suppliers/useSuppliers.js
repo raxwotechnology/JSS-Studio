@@ -14,6 +14,12 @@ export const useSupplier = (id) => useQuery({
     enabled: !!id,
 });
 
+export const useSupplierOutstanding = (id, enabled = true) => useQuery({
+    queryKey: ['supplier-outstanding', id],
+    queryFn: () => suppliersApi.getOutstanding(id),
+    enabled: !!id && enabled,
+});
+
 export const useCreateSupplier = () => {
     const qc = useQueryClient();
     return useMutation({
@@ -30,8 +36,10 @@ export const useUpdateSupplier = () => {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: ({ id, data }) => suppliersApi.update(id, data),
-        onSuccess: () => {
+        onSuccess: (_data, vars) => {
             qc.invalidateQueries({ queryKey: ['suppliers'] });
+            qc.invalidateQueries({ queryKey: ['supplier', vars.id] });
+            qc.invalidateQueries({ queryKey: ['supplier-outstanding', vars.id] });
             toast.success('Supplier updated');
         },
         onError: (err) => toast.error(err.response?.data?.message || 'Failed'),

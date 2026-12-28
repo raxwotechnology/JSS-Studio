@@ -1,5 +1,8 @@
 import express from 'express';
-import { register, login, getMe, logout, changePassword, verifyAdmin } from '../controllers/authController.js';
+import {
+    register, login, getMe, logout, changePassword, verifyAdmin,
+    forgotPassword, resetPassword,
+} from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { validate } from '../middleware/validateMiddleware.js';
 import { registerSchema, loginSchema } from '../validators/authValidator.js';
@@ -19,6 +22,8 @@ router.post('/register', (req, res, next) => {
 }, register);
 
 router.post('/login', validate(loginSchema), login);
+router.post('/forgot-password', forgotPassword);
+router.post('/reset-password', resetPassword);
 router.get('/me', protect, getMe);
 router.post('/logout', protect, logout);
 router.post('/change-password', protect, changePassword);

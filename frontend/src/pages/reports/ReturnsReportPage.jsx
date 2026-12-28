@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
@@ -9,6 +9,7 @@ import Input from '../../components/ui/Input';
 import Table from '../../components/ui/Table';
 import KpiCard from '../../components/ui/KpiCard';
 import Badge from '../../components/ui/Badge';
+import ReportExportButtons from '../../components/reports/ReportExportButtons';
 import { useReturnsSummary, useDamagesReport } from '../../features/reports/useReports';
 
 const COLORS = ['#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', '#14b8a6', '#06b6d4', '#8b5cf6'];
@@ -29,14 +30,56 @@ export default function ReturnsReportPage() {
     return (
         <div>
             <PageHeader title="Returns & Damages Reports" description="Return patterns and damage trends"
-                actions={<Button variant="outline" onClick={() => navigate('/reports')}>
-                    <ArrowLeft size={16} className="mr-1.5" /> Back
-                </Button>} />
+                actions={
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" onClick={() => navigate('/reports')}>
+                            <ArrowLeft size={16} className="mr-1.5" /> Back
+                        </Button>
+                        <ReportExportButtons
+                            title="Returns & Damages Report"
+                            subtitle={`Period: ${startDate} to ${endDate}`}
+                            filename={`returns-damages-${startDate}-to-${endDate}`}
+                            disabled={!r && !d}
+                            summary={r ? [
+                                { label: 'Total Returns', value: r.summary.totalReturns || 0 },
+                                { label: 'Return Value', value: fmt(r.summary.totalValue) },
+                                { label: 'Total Refunded', value: fmt(r.summary.totalRefunded) },
+                                { label: 'Damage Value Lost', value: fmt(d?.summary?.totalValue || 0) },
+                            ] : []}
+                            sections={[
+                                ...(r?.byCustomer?.length ? [{
+                                    title: 'Top Customers by Returns',
+                                    headers: ['Code', 'Customer', 'Return Count', 'Total Value (LKR)'],
+                                    rows: r.byCustomer.map((c) => [c.customerCode, c.customerName, c.returnCount, (c.totalValue || 0).toFixed(2)]),
+                                }] : []),
+                                ...(r?.byReason?.length ? [{
+                                    title: 'Returns by Reason',
+                                    headers: ['Reason', 'Count'],
+                                    rows: r.byReason.map((x) => [x._id?.replace(/_/g, ' ') || 'Other', x.count]),
+                                }] : []),
+                            ]}
+                        />
+                    </div>
+                } />
 
             <Card className="p-4 mb-4">
-                <div className="flex gap-3">
+                <div className="flex flex-wrap items-end gap-3">
                     <div className="w-40"><Input label="From" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
                     <div className="w-40"><Input label="To" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
+                    {(startDate !== new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10) || endDate !== new Date().toISOString().slice(0, 10)) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setStartDate(new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10));
+                                setEndDate(new Date().toISOString().slice(0, 10));
+                            }}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
             </Card>
 

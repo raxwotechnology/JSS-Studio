@@ -82,6 +82,7 @@ const supplierSchema = new mongoose.Schema(
         },
 
         defaultCurrency: { type: String, default: 'LKR' },
+        openingBalance: { type: Number, default: 0, min: 0 },
 
         // Banking (for payments TO supplier)
         bankDetails: {

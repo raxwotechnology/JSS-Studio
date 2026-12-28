@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import { OTHER_CATEGORY_VALUE, getSavedOtherCategories } from './categoryHelpers';
 
 export default function CategorySelectWithOther({
@@ -18,6 +19,15 @@ export default function CategorySelectWithOther({
     const containerRef = useRef(null);
 
     const isOther = value === OTHER_CATEGORY_VALUE;
+
+    const categoryOptions = useMemo(() => {
+        const list = categories.map((c) => ({
+            value: c._id,
+            label: showCodeInLabel && c.code ? `${c.name} (${c.code})` : c.name,
+        }));
+        list.push({ value: OTHER_CATEGORY_VALUE, label: 'Other (Add New)' });
+        return list;
+    }, [categories, showCodeInLabel]);
 
     const allSuggestions = useMemo(() => {
         const saved = getSavedOtherCategories();
@@ -53,17 +63,14 @@ export default function CategorySelectWithOther({
 
     return (
         <div className={`w-full ${className}`} ref={containerRef}>
-            {label && (
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                    {label}
-                    {required && <span className="text-red-500 ml-0.5">*</span>}
-                </label>
-            )}
-
-            <select
+            <SearchableSelect
+                label={label}
+                required={required}
+                placeholder={placeholder}
+                searchPlaceholder="Search category..."
+                options={categoryOptions}
                 value={value || ''}
-                onChange={(e) => {
-                    const nextVal = e.target.value;
+                onChange={(nextVal) => {
                     onChange?.(nextVal);
                     if (nextVal === OTHER_CATEGORY_VALUE) {
                         setShowSuggestions(true);
@@ -72,20 +79,8 @@ export default function CategorySelectWithOther({
                         onOtherNameChange?.('');
                     }
                 }}
-                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 transition bg-white ${
-                    error
-                        ? 'border-red-500 focus:ring-red-200'
-                        : 'border-gray-300 focus:border-primary-500 focus:ring-primary-200'
-                }`}
-            >
-                <option value="">{placeholder}</option>
-                {categories.map((c) => (
-                    <option key={c._id} value={c._id}>
-                        {showCodeInLabel && c.code ? `${c.name} (${c.code})` : c.name}
-                    </option>
-                ))}
-                <option value={OTHER_CATEGORY_VALUE}>Other</option>
-            </select>
+                error={!isOther ? error : undefined}
+            />
 
             {isOther && (
                 <div className="relative mt-2">
@@ -123,10 +118,9 @@ export default function CategorySelectWithOther({
                             ))}
                         </div>
                     )}
+                    {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
                 </div>
             )}
-
-            {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
         </div>
     );
 }

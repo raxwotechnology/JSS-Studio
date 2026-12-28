@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Eye, FileText, AlertTriangle } from 'lucide-react';
+import { Plus, Search, Eye, FileText, AlertTriangle, X } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -10,6 +10,7 @@ import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useInvoices, useAgingSummary } from '../features/invoices/useInvoices';
 import { useAuthStore } from '../store/authStore';
 
@@ -95,21 +96,54 @@ export default function InvoicesPage() {
         },
     ];
 
+    const exportSummary = [
+        { label: 'Invoices (shown)', value: invoices.length },
+        { label: 'Total Outstanding (All)', value: fmt(aging.totalOutstanding) },
+        { label: 'Total Value (shown)', value: fmt(invoices.reduce((s, r) => s + (r.grandTotal || 0), 0)) },
+        { label: 'Due Balance (shown)', value: fmt(invoices.reduce((s, r) => s + (r.balanceDue || 0), 0)) },
+    ];
+    const exportSections = [{
+        title: 'Invoices',
+        headers: ['Invoice #', 'Date', 'Customer', 'Due Date', 'Total (LKR)', 'Outstanding (LKR)', 'Status'],
+        rows: invoices.map((r) => [
+            r.invoiceNumber || '',
+            fmtDate(r.invoiceDate),
+            r.customerSnapshot?.name || '',
+            fmtDate(r.dueDate),
+            Number(r.grandTotal || 0).toFixed(2),
+            Number(r.balanceDue || 0).toFixed(2),
+            (r.paymentStatus || '').replace('_', ' '),
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader
                 title="Invoices"
                 description="Bill customers and track outstanding payments"
-                actions={canCreate && (
-                    <div className="flex gap-2">
-                        <Button variant="outline" onClick={() => navigate('/invoices/from-sales-order')}>
-                            From Sales Order
-                        </Button>
-                        <Button variant="primary" onClick={() => navigate('/invoices/new')}>
-                            <Plus size={16} className="mr-1.5" /> Manual Invoice
-                        </Button>
-                    </div>
-                )}
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Invoices & Receivables Report"
+                            subtitle={filters.paymentStatus ? `Status: ${filters.paymentStatus.replace('_', ' ')}` : 'All Invoices'}
+                            filename="invoices-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={invoices.length === 0}
+                        />
+                        {canCreate && (
+                            <>
+                                <Button variant="outline" onClick={() => navigate('/invoices/from-sales-order')}>
+                                    From Sales Order
+                                </Button>
+                                <Button variant="primary" onClick={() => navigate('/invoices/new')}>
+                                    <Plus size={16} className="mr-1.5" /> Manual Invoice
+                                </Button>
+                            </>
+                        )}
+                    </>
+                }
             />
 
             {/* Aging summary */}
@@ -124,8 +158,8 @@ export default function InvoicesPage() {
                     <button key={b.key}
                         onClick={() => setFilters((f) => ({ ...f, agingBucket: b.key, page: 1 }))}
                         className={`border rounded-lg p-3 text-left ${b.color} ${filters.agingBucket === b.key ? 'ring-2 ring-offset-1 ring-primary-500' : ''}`}>
-                        <p className="text-xs">{b.label}</p>
-                        <p className="text-lg font-bold">{fmt(aging.buckets?.[b.key] || 0)}</p>
+                        <p className="text-xs font-medium">{b.label}</p>
+                        <p className="text-lg font-bold tabular-nums">{fmt(aging.buckets?.[b.key] || 0)}</p>
                         <p className="text-xs opacity-75">{aging.counts?.[b.key] || 0} invoices</p>
                     </button>
                 ))}
@@ -152,9 +186,15 @@ export default function InvoicesPage() {
                             value={filters.paymentStatus}
                             onChange={(e) => setFilters((f) => ({ ...f, paymentStatus: e.target.value, page: 1 }))} />
                     </div>
-                    {filters.agingBucket && (
-                        <Button variant="outline" size="sm" onClick={() => setFilters((f) => ({ ...f, agingBucket: '', page: 1 }))}>
-                            Clear aging filter
+                    {(filters.search || filters.paymentStatus || filters.agingBucket) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFilters({ search: '', paymentStatus: '', agingBucket: '', page: 1, limit: 15 })}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
                         </Button>
                     )}
                 </div>

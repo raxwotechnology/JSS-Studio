@@ -18,6 +18,7 @@ export const supplierFormSchema = z.object({
     category: z.enum(['raw_material', 'packaging', 'services', 'equipment', 'finished_goods', 'multiple']),
     taxRegistrationNumber: z.string().optional().or(z.literal('')),
     businessRegistrationNumber: z.string().optional().or(z.literal('')),
+    openingBalance: z.coerce.number().min(0, 'Opening balance cannot be negative').optional(),
 
     primaryContact: z.object({
         name: z.string().optional().or(z.literal('')),
@@ -27,19 +28,12 @@ export const supplierFormSchema = z.object({
     }).optional(),
 
     billingAddress: addressSchema.optional(),
-    shippingAddress: addressSchema.optional(),
-
-    paymentTermsType: z.enum(['advance', 'cod', 'credit', 'consignment']),
-    creditDays: z.coerce.number().min(0).optional(),
-    creditLimit: z.coerce.number().min(0).optional(),
 
     bankName: z.string().optional().or(z.literal('')),
     branchName: z.string().optional().or(z.literal('')),
     accountNumber: z.string().optional().or(z.literal('')),
     accountName: z.string().optional().or(z.literal('')),
     swiftCode: z.string().optional().or(z.literal('')),
-
-    averageLeadTimeDays: z.coerce.number().min(0).optional(),
 
     status: z.enum(['active', 'inactive', 'blacklisted', 'on_hold']),
     notes: z.string().max(2000).optional().or(z.literal('')),

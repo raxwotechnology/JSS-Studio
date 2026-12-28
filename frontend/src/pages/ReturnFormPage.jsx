@@ -12,7 +12,7 @@ import Input from '../components/ui/Input';
 import Textarea from '../components/ui/Textarea';
 
 import { customersApi } from '../features/customers/customersApi';
-import { salesOrdersApi } from '../features/salesOrders/salesOrdersApi';
+import { productsApi } from '../features/products/productsApi';
 import { useCreateReturn } from '../features/returns/useReturns';
 
 import api from '../api/axios';
@@ -38,19 +38,18 @@ export default function ReturnFormPage() {
     const [items, setItems] = useState([]);
     const [customerNotes, setCustomerNotes] = useState('');
     const [internalNotes, setInternalNotes] = useState('');
+    const [manualProductId, setManualProductId] = useState('');
 
     const { data: customersData } = useQuery({
         queryKey: ['customers', 'active'],
         queryFn: () => customersApi.list({ status: 'active', limit: 500 }),
     });
-    // const { data: ordersData } = useQuery({
-    //     queryKey: ['customerOrders', customerId],
-    //     queryFn: () => salesOrdersApi.list({ customerId, limit: 100 }),
-    //     enabled: !!customerId,
-    // });
+    const { data: productsData } = useQuery({
+        queryKey: ['products', 'active'],
+        queryFn: () => productsApi.list({ status: 'active', limit: 500 }),
+    });
 
-    // In your component:
-    const { data: ordersData } = useQuery({
+    const { data: ordersData, isLoading: ordersLoading } = useQuery({
         queryKey: ['eligibleOrdersForReturn', customerId],
         queryFn: async () => {
             if (!customerId) return { data: [] };
@@ -60,33 +59,66 @@ export default function ReturnFormPage() {
         enabled: !!customerId,
     });
 
-    const eligibleOrders = ordersData?.data || [];
-
     const customers = customersData?.data || [];
-    const orders = (ordersData?.data || []).filter((o) => ['delivered', 'invoiced', 'completed'].includes(o.status));
+    const products = productsData?.data || [];
+    const orders = (ordersData?.data || []).filter((o) => !o.status || ['delivered', 'invoiced', 'completed'].includes(o.status));
 
     const customerOptions = customers.map((c) => ({ value: c._id, label: `${c.displayName} (${c.customerCode})` }));
+    const productOptions = products.map((p) => ({
+        value: p._id,
+        label: `${p.name} (${p.productCode}) — LKR ${p.basePrice || 0}`,
+    }));
 
     // Collect all items from selected orders for picking
     const availableItems = useMemo(() => {
         const itemList = [];
         orders.filter((o) => selectedOrderIds.includes(o._id)).forEach((o) => {
             o.items.forEach((item) => {
+                const remaining = item.remainingReturnableQuantity ?? (item.deliveredQuantity || item.orderedQuantity);
+                if (remaining <= 0) return;
                 itemList.push({
                     salesOrderId: o._id,
                     salesOrderLineId: item._id,
                     orderNumber: o.orderNumber,
                     productId: item.productId?._id || item.productId,
-                    productCode: item.productCode,
-                    productName: item.productName,
+                    productCode: item.productCode || item.productId?.productCode || '',
+                    productName: item.productName || item.productId?.name || '',
                     unitPrice: item.unitPrice,
                     unitOfMeasure: item.unitOfMeasure,
-                    maxQty: item.deliveredQuantity || item.orderedQuantity,
+                    maxQty: remaining,
+                    alreadyReturnedQuantity: item.alreadyReturnedQuantity || 0,
+                    remainingReturnableQuantity: remaining,
+                    orderedQuantity: item.orderedQuantity,
                 });
             });
         });
         return itemList;
     }, [orders, selectedOrderIds]);
+
+    const addManualProduct = () => {
+        if (!manualProductId) return;
+        const p = products.find((x) => x._id === manualProductId);
+        if (!p) return;
+        setItems((prev) => [
+            ...prev,
+            {
+                salesOrderId: undefined,
+                salesOrderLineId: undefined,
+                productId: p._id,
+                productCode: p.productCode,
+                productName: p.name,
+                unitPrice: p.basePrice || 0,
+                unitOfMeasure: p.unitOfMeasure || 'pc',
+                maxQty: undefined,
+                quantityReturned: 1,
+                reason: 'damaged_on_arrival',
+                reasonDescription: '',
+                refundable: true,
+                restockingFeePercent: 0,
+            },
+        ]);
+        setManualProductId('');
+    };
 
     const toggleOrder = (id) => {
         setSelectedOrderIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
@@ -166,15 +198,25 @@ export default function ReturnFormPage() {
                             options={customerOptions} value={customerId}
                             onChange={(e) => { setCustomerId(e.target.value); setSelectedOrderIds([]); setItems([]); }} />
 
+                        {customerId && ordersLoading && (
+                            <p className="text-xs text-gray-500 mt-3">Loading eligible orders...</p>
+                        )}
+
+                        {customerId && !ordersLoading && orders.length === 0 && (
+                            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">
+                                No eligible Sales Orders found for this customer. You can still add products manually under <strong>Items to Return</strong> below.
+                            </p>
+                        )}
+
                         {customerId && orders.length > 0 && (
                             <div className="mt-4">
-                                <p className="text-sm font-medium mb-2">Source Orders (optional — helps trace the return)</p>
+                                <p className="text-sm font-medium mb-2">Source Orders (select to pick items from an order)</p>
                                 <div className="space-y-1 max-h-40 overflow-y-auto">
                                     {orders.map((o) => (
                                         <label key={o._id} className="flex items-center gap-2 p-2 border rounded cursor-pointer hover:bg-gray-50">
                                             <input type="checkbox" checked={selectedOrderIds.includes(o._id)} onChange={() => toggleOrder(o._id)} />
-                                            <span className="font-mono text-xs">{o.orderNumber}</span>
-                                            <span className="text-sm">— {fmt(o.grandTotal)}</span>
+                                            <span className="text-xs font-medium tabular-nums">{o.orderNumber}</span>
+                                            <span className="text-sm tabular-nums">— {fmt(o.grandTotal)}</span>
                                             <span className="text-xs text-gray-500 ml-auto">{new Date(o.orderDate).toLocaleDateString('en-LK')}</span>
                                         </label>
                                     ))}
@@ -190,15 +232,43 @@ export default function ReturnFormPage() {
                             <div className="mb-4">
                                 <p className="text-xs text-gray-500 mb-2">Pick items from selected orders:</p>
                                 <div className="space-y-1 max-h-40 overflow-y-auto">
-                                    {availableItems.filter((ai) => !items.find((i) => i.salesOrderLineId === ai.salesOrderLineId)).map((ai, idx) => (
+                                    {availableItems.filter((ai) => !items.find((i) => i.salesOrderLineId && i.salesOrderLineId === ai.salesOrderLineId)).map((ai, idx) => (
                                         <button key={idx} type="button" onClick={() => addItem(ai)}
                                             className="w-full flex items-center justify-between p-2 text-sm border rounded hover:bg-gray-50">
                                             <span>{ai.productName} <span className="text-xs text-gray-500">({ai.orderNumber})</span></span>
-                                            <span className="text-xs">Max {ai.maxQty}</span>
+                                            <span className="text-xs text-primary-600 font-medium">Max {ai.maxQty} · + Add</span>
                                         </button>
                                     ))}
                                 </div>
                             </div>
+                        )}
+
+                        {/* Manual Product Picker */}
+                        <div className="flex flex-wrap items-end gap-2 mb-4 pb-4 border-b border-gray-100">
+                            <div className="flex-1 min-w-[220px]">
+                                <Select
+                                    label="Add Product Manually"
+                                    placeholder="Search & select a product to return..."
+                                    options={productOptions}
+                                    value={manualProductId}
+                                    onChange={(e) => setManualProductId(e.target.value)}
+                                />
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={addManualProduct}
+                                disabled={!manualProductId}
+                                className="h-[38px] shrink-0"
+                            >
+                                <Plus size={15} className="mr-1" /> Add Item
+                            </Button>
+                        </div>
+
+                        {items.length === 0 && availableItems.length === 0 && (
+                            <p className="text-sm text-gray-500 text-center py-4">
+                                Select a source order above or add a product manually to return.
+                            </p>
                         )}
 
                         <div className="space-y-3">

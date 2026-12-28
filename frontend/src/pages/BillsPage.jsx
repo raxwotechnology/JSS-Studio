@@ -81,8 +81,8 @@ export default function BillsPage() {
                     <button key={b.key}
                         onClick={() => setFilters((f) => ({ ...f, agingBucket: b.key, page: 1 }))}
                         className={`border rounded-lg p-3 text-left ${b.color} ${filters.agingBucket === b.key ? 'ring-2 ring-offset-1 ring-primary-500' : ''}`}>
-                        <p className="text-xs">{b.label}</p>
-                        <p className="text-lg font-bold">{fmt(aging.buckets?.[b.key] || 0)}</p>
+                        <p className="text-xs font-medium">{b.label}</p>
+                        <p className="text-lg font-bold tabular-nums">{fmt(aging.buckets?.[b.key] || 0)}</p>
                         <p className="text-xs opacity-75">{aging.counts?.[b.key] || 0}</p>
                     </button>
                 ))}

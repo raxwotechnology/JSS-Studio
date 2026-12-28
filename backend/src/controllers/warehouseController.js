@@ -66,8 +66,18 @@ export const deleteWarehouse = asyncHandler(async (req, res) => {
     if (!warehouse) { res.status(404); throw new Error('Warehouse not found'); }
 
     if (warehouse.isDefault) {
-        res.status(400);
-        throw new Error('Cannot delete the default warehouse. Set another as default first.');
+        const replacement =
+            (await Warehouse.findOne({ _id: { $ne: req.params.id }, isActive: true }).sort({ createdAt: 1 })) ||
+            (await Warehouse.findOne({ _id: { $ne: req.params.id } }).sort({ createdAt: 1 }));
+
+        if (!replacement) {
+            res.status(400);
+            throw new Error('Cannot delete the only remaining warehouse. Create another warehouse first.');
+        }
+
+        replacement.isDefault = true;
+        await replacement.save();
+        warehouse.isDefault = false;
     }
 
     // TODO: Check for stock before deleting (will enforce in 4C when stockItems exist)

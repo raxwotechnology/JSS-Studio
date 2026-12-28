@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useCompanySettings } from '../../features/settings/useSettings';
+import { canAccessModule } from '../../features/users/roleConfig';
 import defaultLogo from '../../images/logo.jpg';
 import {
     LayoutDashboard, BarChart3, Package, ShoppingCart, Users, Settings,
@@ -15,6 +16,7 @@ const menuItems = [
     {
         label: 'Dashboard',
         id: 'dashboard',
+        moduleKey: 'dashboard',
         icon: LayoutDashboard,
         path: '/dashboard',
     },
@@ -23,16 +25,15 @@ const menuItems = [
         id: 'people',
         icon: UsersIcon,
         children: [
-            { label: 'Customers', path: '/customers' },
-            { label: 'Suppliers', path: '/suppliers' },
+            { label: 'Customers', path: '/customers', moduleKey: 'customers' },
+            { label: 'Suppliers', path: '/suppliers', moduleKey: 'suppliers' },
             { label: 'Staff / Users', path: '/users', adminOnly: true },
-            { label: 'User Roles', path: '/roles', adminOnly: true },
-            { label: 'Customer Groups', path: '/customer-groups' },
         ],
     },
     {
         label: 'Sales',
         id: 'sales',
+        moduleKey: 'sales',
         icon: ShoppingCart,
         children: [
             { label: 'POS Terminal', path: '/pos' },
@@ -40,6 +41,7 @@ const menuItems = [
             { label: 'Sales Orders', path: '/sales-orders' },
             { label: 'Wholesale Prices', path: '/wholesale-prices' },
             { label: 'Invoices', path: '/invoices' },
+            { label: 'Credit Invoices', path: '/credit-invoices' },
             { label: 'Payments Received', path: '/payments' },
             { label: 'Customer Returns', path: '/returns' },
             { label: 'Repairs Workshop', path: '/repairs' },
@@ -48,6 +50,7 @@ const menuItems = [
     {
         label: 'Inventory',
         id: 'inventory',
+        moduleKey: 'inventory',
         icon: Package,
         children: [
             { label: 'Products', path: '/products' },
@@ -66,6 +69,7 @@ const menuItems = [
     {
         label: 'Procurement',
         id: 'procurement',
+        moduleKey: 'procurement',
         icon: ShoppingBag,
         children: [
             { label: 'Purchase Orders', path: '/purchase-orders' },
@@ -77,18 +81,21 @@ const menuItems = [
     {
         label: 'Finance',
         id: 'finance',
+        moduleKey: 'finance',
         icon: Landmark,
         children: [
+            { label: 'Finance Overview', path: '/finance-overview' },
             { label: 'Bank Accounts', path: '/bank-accounts' },
             { label: 'Expenses', path: '/expenses' },
-            { label: 'Fund Transfers', path: '/fund-transfers' },
             { label: 'Cheque Registry', path: '/cheques' },
-            { label: 'Credit Notes', path: '/credit-notes' },
+            { label: 'Credit Payments', path: '/credit-notes' },
+            { label: 'Financial Reports', path: '/reports/financial' },
         ],
     },
     {
         label: 'Manufacturing',
         id: 'production',
+        moduleKey: 'production',
         icon: Factory,
         children: [
             { label: 'BOMs (Recipes)', path: '/boms' },
@@ -98,8 +105,12 @@ const menuItems = [
     {
         label: 'HR & Payroll',
         id: 'hr',
+        moduleKey: 'hr',
         icon: Building2,
         children: [
+            { label: 'My Portal (Clock In)', path: '/my-portal' },
+            { label: 'Manager Team', path: '/team' },
+            { label: 'HR Operations & Policies', path: '/hr-operations' },
             { label: 'Employees', path: '/employees' },
             { label: 'Departments', path: '/departments' },
             { label: 'Designations', path: '/designations' },
@@ -108,24 +119,33 @@ const menuItems = [
             { label: 'Leave Requests', path: '/leaves' },
             { label: 'Holidays', path: '/holidays' },
             { label: 'Salary Structures', path: '/salary-structures' },
+            { label: 'Loans', path: '/loans' },
+            { label: 'Salary Advances', path: '/advances' },
+            { label: 'EPF / ETF', path: '/epf-etf' },
             { label: 'Payroll Management', path: '/payroll' },
         ],
     },
     {
         label: 'Analytics',
         id: 'analytics',
+        moduleKey: 'analytics',
         icon: BarChart3,
-        path: '/reports',
+        children: [
+            { label: 'Reports & Exports', path: '/reports' },
+            { label: 'AI Forecasting', path: '/ai-analytics' },
+        ],
     },
     {
         label: 'Settings',
         id: 'settings',
+        moduleKey: 'settings',
         icon: Settings,
         path: '/settings',
     },
 ];
 
-export default function Sidebar({ userRole, isOpen, onClose }) {
+export default function Sidebar({ user, userRole, isOpen, onClose }) {
+    const effectiveRole = user?.role || userRole;
     const { data: settingsRes } = useCompanySettings();
     const companySettings = settingsRes?.data || {};
     const companyName = companySettings.companyName || 'JSS Studio';
@@ -159,12 +179,15 @@ export default function Sidebar({ userRole, isOpen, onClose }) {
     }, [location.pathname]);
 
     const visibleItems = menuItems
-        .filter(item => !item.adminOnly || userRole === 'admin')
+        .filter(item => !item.adminOnly || effectiveRole === 'admin')
+        .filter(item => !item.moduleKey || canAccessModule(user, item.moduleKey))
         .map(item => {
             if (item.children) {
                 return {
                     ...item,
-                    children: item.children.filter(child => !child.adminOnly || userRole === 'admin')
+                    children: item.children
+                        .filter(child => !child.adminOnly || effectiveRole === 'admin')
+                        .filter(child => !child.moduleKey || canAccessModule(user, child.moduleKey))
                 };
             }
             return item;
@@ -310,7 +333,7 @@ export default function Sidebar({ userRole, isOpen, onClose }) {
                                     ) : (
                                         <NavLink
                                             to={item.path}
-                                            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all group relative ${location.pathname === item.path
+                                            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all group relative focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${location.pathname === item.path
                                                     ? 'bg-gray-100 text-gray-900'
                                                     : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                                                 }`}
@@ -330,8 +353,8 @@ export default function Sidebar({ userRole, isOpen, onClose }) {
                                                     key={child.path}
                                                     to={child.path}
                                                     className={({ isActive }) =>
-                                                        `block px-4 py-2 text-sm font-medium rounded-lg transition-all ${isActive
-                                                            ? 'text-indigo-600'
+                                                        `block px-4 py-2 text-sm font-medium rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${isActive
+                                                            ? 'text-indigo-600 bg-indigo-50/70'
                                                             : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
                                                         }`
                                                     }

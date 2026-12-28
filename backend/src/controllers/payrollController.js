@@ -1,108 +1,18 @@
 import asyncHandler from 'express-async-handler';
 import Payroll from '../models/Payroll.js';
 import Employee from '../models/Employee.js';
-import Attendance from '../models/Attendance.js';
-import LeaveRequest from '../models/LeaveRequest.js';
-import Holiday from '../models/Holiday.js';
-import { calculatePayslip } from '../services/payrollCalculator.js';
-import SalesOrder from '../models/SalesOrder.js';
 import Expense from '../models/Expense.js';
-
-/**
- * Get total sales commission for employee in a month
- */
-const getEmployeeCommission = async (userId, year, month, rate = 0) => {
-    if (!userId || rate <= 0) return 0;
-
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 0, 23, 59, 59);
-
-    // Only count invoiced/completed orders for commission
-    const orders = await SalesOrder.find({
-        salesRepId: userId,
-        status: { $in: ['invoiced', 'completed'] },
-        orderDate: { $gte: start, $lte: end },
-    });
-
-    const totalSales = orders.reduce((sum, order) => sum + (order.grandTotal || 0), 0);
-    return +(totalSales * (rate / 100)).toFixed(2);
-};
-
-/**
- * Helper: count working days in a month (excluding Sundays and holidays)
- */
-const countWorkingDays = async (year, month) => {
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 0);
-
-    const holidays = await Holiday.find({
-        date: { $gte: start, $lte: end },
-        type: { $in: ['public', 'national', 'poya', 'religious'] },
-    }).select('date');
-
-    const holidayDates = new Set(holidays.map((h) => new Date(h.date).toDateString()));
-
-    let count = 0;
-    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        const dayOfWeek = d.getDay();
-        if (dayOfWeek === 0) continue; // Skip Sundays
-        if (holidayDates.has(d.toDateString())) continue;
-        count++;
-    }
-    return count;
-};
-
-/**
- * Get attendance summary for employee in a month
- */
-const getEmployeeMonthAttendance = async (employeeId, year, month) => {
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 0, 23, 59, 59);
-
-    const records = await Attendance.find({
-        employeeId,
-        date: { $gte: start, $lte: end },
-    });
-
-    let daysPresent = 0;
-    let daysAbsent = 0;
-    let halfDays = 0;
-    let overtimeMinutes = 0;
-
-    records.forEach((r) => {
-        if (r.status === 'present' || r.status === 'late') daysPresent++;
-        else if (r.status === 'half_day') halfDays++;
-        else if (r.status === 'absent') daysAbsent++;
-        overtimeMinutes += r.overtimeMinutes || 0;
-    });
-
-    // Get approved leaves in this period
-    const approvedLeaves = await LeaveRequest.find({
-        employeeId, status: 'approved',
-        fromDate: { $lte: end },
-        toDate: { $gte: start },
-    });
-
-    let leaveDays = 0;
-    let unpaidLeaveDays = 0;
-    approvedLeaves.forEach((l) => {
-        // Calculate overlap
-        const lFrom = new Date(Math.max(l.fromDate, start));
-        const lTo = new Date(Math.min(l.toDate, end));
-        const overlapDays = Math.max(0, Math.floor((lTo - lFrom) / (1000 * 60 * 60 * 24)) + 1);
-        const actualDays = l.isHalfDay ? Math.min(0.5, overlapDays) : overlapDays;
-        leaveDays += actualDays;
-        if (l.leaveType === 'unpaid') unpaidLeaveDays += actualDays;
-    });
-
-    return {
-        daysPresent: daysPresent + halfDays * 0.5,
-        daysAbsent,
-        leaveDays,
-        unpaidLeaveDays,
-        overtimeHours: +(overtimeMinutes / 60).toFixed(2),
-    };
-};
+import BankAccount from '../models/BankAccount.js';
+import Loan from '../models/Loan.js';
+import Advance from '../models/Advance.js';
+import Overtime from '../models/Overtime.js';
+import LeaveRequest from '../models/LeaveRequest.js';
+import Attendance from '../models/Attendance.js';
+import {
+    countWorkingDays,
+    getEmployeeMonthAttendance,
+    computeEmployeePayslipSnapshot,
+} from '../services/payrollSyncService.js';
 
 /**
  * POST /api/payroll/process
@@ -140,76 +50,14 @@ export const processPayroll = asyncHandler(async (req, res) => {
     for (const emp of employees) {
         if (!emp.basicSalary || emp.basicSalary <= 0) continue; // skip if no basic salary set
 
-        const [attendance, commission] = await Promise.all([
-            getEmployeeMonthAttendance(emp._id, periodYear, periodMonth),
-            getEmployeeCommission(emp.userId, periodYear, periodMonth, emp.commissionRate || 0),
-        ]);
-
-        // Build earnings from salary structure
-        const structureEarnings = [];
-        if (emp.salaryStructureId?.components) {
-            emp.salaryStructureId.components
-                .filter((c) => c.type === 'earning')
-                .forEach((c) => {
-                    let amount = 0;
-                    if (c.calculationType === 'fixed') amount = c.amount || 0;
-                    else if (c.calculationType === 'percentage_of_basic') amount = (emp.basicSalary * (c.percentage || 0)) / 100;
-                    structureEarnings.push({
-                        name: c.name,
-                        amount,
-                        type: 'allowance',
-                        isTaxable: c.isTaxable !== false,
-                        isEpfable: true,
-                    });
-                });
-        }
-
-        // Add sales commission if any
-        if (commission > 0) {
-            structureEarnings.push({
-                name: 'Sales Commission',
-                amount: commission,
-                type: 'bonus',
-                isTaxable: true,
-                isEpfable: false,
-            });
-        }
-
-        const calc = calculatePayslip({
-            basicSalary: emp.basicSalary,
-            earnings: structureEarnings,
-            otherDeductions: [], // advances/loans can be added per-employee later
-            attendance: {
-                workingDays,
-                daysPresent: attendance.daysPresent,
-                unpaidLeaveDays: attendance.unpaidLeaveDays,
-                overtimeHours: attendance.overtimeHours,
-            },
-            overtimeRate: overtimeRatePerHour,
-        });
-
-        payslips.push({
-            employeeId: emp._id,
-            employeeCode: emp.employeeCode,
-            employeeName: emp.fullName,
+        const snap = await computeEmployeePayslipSnapshot({
+            emp,
+            year: periodYear,
+            month: periodMonth,
             workingDays,
-            daysPresent: attendance.daysPresent,
-            daysAbsent: attendance.daysAbsent,
-            leaveDays: attendance.leaveDays,
-            unpaidLeaveDays: attendance.unpaidLeaveDays,
-            overtimeHours: attendance.overtimeHours,
-            basicSalary: emp.basicSalary,
-            earnings: calc.earnings,
-            grossEarnings: calc.grossEarnings,
-            deductions: calc.deductions,
-            totalDeductions: calc.totalDeductions,
-            epfEmployeeContribution: calc.epfEmployeeContribution,
-            epfEmployerContribution: calc.epfEmployerContribution,
-            etfContribution: calc.etfContribution,
-            apitAmount: calc.apitAmount,
-            netPay: calc.netPay,
-            paymentStatus: 'pending',
+            overtimeRatePerHour,
         });
+        payslips.push(snap);
     }
 
     const periodStartDate = new Date(periodYear, periodMonth - 1, 1);
@@ -254,7 +102,9 @@ export const getPayrolls = asyncHandler(async (req, res) => {
 export const getPayrollById = asyncHandler(async (req, res) => {
     const p = await Payroll.findById(req.params.id)
         .populate('processedBy', 'firstName lastName')
-        .populate('approvedBy', 'firstName lastName');
+        .populate('approvedBy', 'firstName lastName')
+        .populate('paidBy', 'firstName lastName')
+        .populate('bankAccountId', 'accountName bankName accountNumber');
     if (!p) { res.status(404); throw new Error('Payroll not found'); }
     res.json({ success: true, data: p });
 });
@@ -278,24 +128,103 @@ export const markPayrollPaid = asyncHandler(async (req, res) => {
     if (p.status !== 'approved') {
         res.status(400); throw new Error('Payroll must be approved before marking paid');
     }
+
+    const {
+        paymentMethod = 'bank_transfer',
+        bankAccountId,
+        transactionReference,
+        bankName,
+        chequeNumber,
+        chequeDate,
+        paymentDate,
+    } = req.body || {};
+
+    const paidAtDate = paymentDate ? new Date(paymentDate) : new Date();
+    const resolvedMethod = ['cash', 'bank_transfer', 'cheque', 'card'].includes(paymentMethod)
+        ? paymentMethod
+        : 'bank_transfer';
+
     p.status = 'paid';
-    p.paidAt = new Date();
+    p.paidAt = paidAtDate;
+    p.paidBy = req.user._id;
+    p.paymentMethod = resolvedMethod;
+    if (bankAccountId) p.bankAccountId = bankAccountId;
+    if (transactionReference) p.paymentReference = transactionReference.trim();
+    if (bankName) p.bankName = bankName.trim();
+    if (chequeNumber) p.chequeNumber = chequeNumber.trim();
+    if (chequeDate) p.chequeDate = new Date(chequeDate);
+
     p.payslips.forEach((ps) => {
         ps.paymentStatus = 'paid';
-        ps.paidAt = new Date();
+        ps.paidAt = paidAtDate;
+        if (transactionReference) ps.paymentReference = transactionReference.trim();
     });
     await p.save();
 
-    // Auto-create Expense record for salary payout
+    // Update Loan balances & mark Advances deducted for this payroll period
+    for (const ps of p.payslips) {
+        if ((ps.loanDeducted || 0) > 0) {
+            const activeLoans = await Loan.find({
+                employeeId: ps.employeeId,
+                status: { $in: ['approved', 'active'] },
+                remainingBalance: { $gt: 0 },
+                $or: [
+                    { startYear: { $lt: p.periodYear } },
+                    { startYear: p.periodYear, startMonth: { $lte: p.periodMonth } },
+                ],
+            }).sort({ createdAt: 1 });
+
+            for (const loan of activeLoans) {
+                const inst = Math.min(loan.monthlyInstallment || 0, loan.remainingBalance || 0);
+                if (inst <= 0) continue;
+                loan.remainingBalance = +Math.max(0, loan.remainingBalance - inst).toFixed(2);
+                loan.paidInstallments = (loan.paidInstallments || 0) + 1;
+                loan.status = loan.remainingBalance <= 0 ? 'completed' : 'active';
+                await loan.save();
+            }
+        }
+
+        if ((ps.advanceDeducted || 0) > 0) {
+            await Advance.updateMany(
+                {
+                    employeeId: ps.employeeId,
+                    status: 'approved',
+                    deductYear: p.periodYear,
+                    deductMonth: p.periodMonth,
+                },
+                { $set: { status: 'deducted' } }
+            );
+        }
+    }
+
+    // Auto-create Expense record & deduct from BankAccount (if selected / non-cash)
     try {
-        const totalNetPay = p.payslips.reduce((sum, ps) => sum + (ps.netPay || 0), 0);
+        const totalNetPay = +p.payslips.reduce((sum, ps) => sum + (ps.netPay || 0), 0).toFixed(2);
         if (totalNetPay > 0) {
+            let resolvedBankId = bankAccountId || null;
+            if (!resolvedBankId && ['bank_transfer', 'cheque', 'card'].includes(resolvedMethod)) {
+                const defaultAcc = await BankAccount.findOne({ category: 'payment', isActive: true });
+                if (defaultAcc) resolvedBankId = defaultAcc._id;
+            }
+
+            if (resolvedBankId) {
+                const bankAcc = await BankAccount.findById(resolvedBankId);
+                if (bankAcc) {
+                    bankAcc.currentBalance = +(bankAcc.currentBalance - totalNetPay).toFixed(2);
+                    await bankAcc.save();
+                }
+            }
+
             await Expense.create({
-                date: p.paidAt || new Date(),
+                date: paidAtDate,
                 category: 'Salary',
-                amount: +totalNetPay.toFixed(2),
-                paymentMethod: 'bank_transfer',
-                reference: p.payrollNumber,
+                amount: totalNetPay,
+                paymentMethod: resolvedMethod,
+                bankAccountId: resolvedBankId || undefined,
+                bankName: bankName || undefined,
+                chequeNumber: chequeNumber || undefined,
+                chequeDate: chequeDate ? new Date(chequeDate) : undefined,
+                reference: transactionReference || p.payrollNumber,
                 description: `Payroll ${p.payrollNumber} — ${p.periodMonth}/${p.periodYear} (${p.payslips.length} employees)`,
                 status: 'paid',
                 createdBy: req.user._id,
@@ -305,7 +234,129 @@ export const markPayrollPaid = asyncHandler(async (req, res) => {
         console.warn('Could not auto-create salary expense:', expErr.message);
     }
 
-    res.json({ success: true, data: p });
+    const populated = await Payroll.findById(p._id)
+        .populate('processedBy', 'firstName lastName')
+        .populate('approvedBy', 'firstName lastName')
+        .populate('paidBy', 'firstName lastName')
+        .populate('bankAccountId', 'accountName bankName accountNumber');
+
+    res.json({ success: true, data: populated });
+});
+
+/**
+ * GET /api/payroll/epf-etf
+ * EPF (8% Employee / 12% Employer) & ETF (3% Employer) statutory report
+ */
+export const getEpfEtfReport = asyncHandler(async (req, res) => {
+    const year = Number(req.query.year) || new Date().getFullYear();
+    const month = req.query.month ? Number(req.query.month) : null;
+
+    const filter = {
+        periodYear: year,
+        status: { $in: ['processed', 'approved', 'paid', 'closed'] },
+    };
+    if (month && month >= 1 && month <= 12) {
+        filter.periodMonth = month;
+    }
+
+    const payrolls = await Payroll.find(filter).sort({ periodMonth: 1 });
+    const empIds = [...new Set(payrolls.flatMap((p) => p.payslips.map((ps) => String(ps.employeeId))))];
+    const employees = await Employee.find({ _id: { $in: empIds } })
+        .select('firstName lastName employeeCode epfNumber departmentId epfEtfEnrolled')
+        .populate('departmentId', 'name');
+    const empMap = new Map(employees.map((e) => [String(e._id), e]));
+
+    const entries = [];
+    let totalEpfEmployee = 0;
+    let totalEpfEmployer = 0;
+    let totalEtf = 0;
+    let totalGross = 0;
+
+    for (const p of payrolls) {
+        for (const ps of p.payslips) {
+            const emp = empMap.get(String(ps.employeeId));
+            const epfEmp = Number(ps.epfEmployeeContribution || 0);
+            const epfEmpr = Number(ps.epfEmployerContribution || 0);
+            const etf = Number(ps.etfContribution || 0);
+            const gross = Number(ps.grossEarnings || 0);
+
+            totalEpfEmployee += epfEmp;
+            totalEpfEmployer += epfEmpr;
+            totalEtf += etf;
+            totalGross += gross;
+
+            entries.push({
+                payrollId: p._id,
+                payrollNumber: p.payrollNumber,
+                payrollStatus: p.status,
+                periodMonth: p.periodMonth,
+                periodYear: p.periodYear,
+                employeeId: ps.employeeId,
+                employeeCode: ps.employeeCode || emp?.employeeCode || '',
+                employeeName: ps.employeeName || `${emp?.firstName || ''} ${emp?.lastName || ''}`.trim(),
+                department: emp?.departmentId?.name || '—',
+                epfNumber: emp?.epfNumber || '—',
+                epfEtfEnrolled: emp?.epfEtfEnrolled !== false,
+                basicSalary: ps.basicSalary || 0,
+                grossEarnings: gross,
+                epfEmployee: epfEmp,
+                epfEmployer: epfEmpr,
+                totalEpf: +(epfEmp + epfEmpr).toFixed(2),
+                etf,
+                totalStatutory: +(epfEmp + epfEmpr + etf).toFixed(2),
+            });
+        }
+    }
+
+    res.json({
+        success: true,
+        data: {
+            year,
+            month,
+            summary: {
+                totalRecords: entries.length,
+                totalGross: +totalGross.toFixed(2),
+                totalEpfEmployee: +totalEpfEmployee.toFixed(2),
+                totalEpfEmployer: +totalEpfEmployer.toFixed(2),
+                totalEpf: +(totalEpfEmployee + totalEpfEmployer).toFixed(2),
+                totalEtf: +totalEtf.toFixed(2),
+                grandTotalPayable: +(totalEpfEmployee + totalEpfEmployer + totalEtf).toFixed(2),
+            },
+            entries,
+        },
+    });
+});
+
+/**
+ * GET /api/payroll/payments
+ * Lists all payroll salary disbursements
+ */
+export const getPayrollPayments = asyncHandler(async (req, res) => {
+    const year = req.query.year ? Number(req.query.year) : null;
+    const filter = { status: { $in: ['paid', 'closed'] } };
+    if (year) filter.periodYear = year;
+
+    const payrolls = await Payroll.find(filter)
+        .select('-payslips')
+        .populate('bankAccountId', 'accountName bankName accountNumber')
+        .populate('paidBy', 'firstName lastName')
+        .populate('approvedBy', 'firstName lastName')
+        .sort({ paidAt: -1, periodYear: -1, periodMonth: -1 });
+
+    const totalPaid = +payrolls.reduce((s, p) => s + (p.totalNetPay || 0), 0).toFixed(2);
+    const totalEmployeesPaid = payrolls.reduce((s, p) => s + (p.totalEmployees || 0), 0);
+
+    res.json({
+        success: true,
+        data: {
+            summary: {
+                totalPayrolls: payrolls.length,
+                totalPaid,
+                totalEmployeesPaid,
+            },
+            payments: payrolls,
+        },
+    });
 });
 
 
@@ -353,41 +404,234 @@ export const previewPayslip = asyncHandler(async (req, res) => {
     if (!emp) { res.status(404); throw new Error('Employee not found'); }
 
     const workingDays = await countWorkingDays(periodYear, periodMonth);
-    const [attendance, commission] = await Promise.all([
+    const [attendance, calc] = await Promise.all([
         getEmployeeMonthAttendance(emp._id, periodYear, periodMonth),
-        getEmployeeCommission(emp.userId, periodYear, periodMonth, emp.commissionRate || 0),
+        computeEmployeePayslipSnapshot({ emp, year: periodYear, month: periodMonth, workingDays, overtimeRatePerHour }),
     ]);
-
-    const structureEarnings = [];
-    if (emp.salaryStructureId?.components) {
-        emp.salaryStructureId.components
-            .filter((c) => c.type === 'earning')
-            .forEach((c) => {
-                let amount = 0;
-                if (c.calculationType === 'fixed') amount = c.amount || 0;
-                else if (c.calculationType === 'percentage_of_basic') amount = (emp.basicSalary * (c.percentage || 0)) / 100;
-                structureEarnings.push({ name: c.name, amount });
-            });
-    }
-
-    if (commission > 0) {
-        structureEarnings.push({ name: 'Sales Commission', amount: commission });
-    }
-
-    const calc = calculatePayslip({
-        basicSalary: emp.basicSalary,
-        earnings: structureEarnings,
-        attendance: {
-            workingDays,
-            daysPresent: attendance.daysPresent,
-            unpaidLeaveDays: attendance.unpaidLeaveDays,
-            overtimeHours: attendance.overtimeHours,
-        },
-        overtimeRate: overtimeRatePerHour,
-    });
 
     res.json({
         success: true,
         data: { employee: emp, workingDays, attendance, calculation: calc },
+    });
+});
+
+/**
+ * GET /api/payroll/my
+ * Get payslips belonging to the currently logged-in employee
+ */
+export const getMyPayslips = asyncHandler(async (req, res) => {
+    const emp = await Employee.findOne({ userId: req.user._id });
+    if (!emp) {
+        return res.json({ success: true, data: [] });
+    }
+
+    const payrolls = await Payroll.find({
+        'payslips.employeeId': emp._id,
+        status: { $in: ['processed', 'approved', 'paid', 'closed'] },
+    }).sort({ periodYear: -1, periodMonth: -1 });
+
+    const mySlips = payrolls.map((pr) => {
+        const slip = pr.payslips.find((p) => p.employeeId.toString() === emp._id.toString());
+        return {
+            payrollId: pr._id,
+            payrollNumber: pr.payrollNumber,
+            periodMonth: pr.periodMonth,
+            periodYear: pr.periodYear,
+            payrollStatus: pr.status,
+            employeeId: emp._id,
+            ...slip?.toObject?.(),
+        };
+    });
+
+    res.json({ success: true, data: mySlips });
+});
+
+/**
+ * GET /api/payroll/employee-history/:employeeId
+ * Full financial & payroll history for a single employee
+ */
+export const getEmployeeFinanceHistory = asyncHandler(async (req, res) => {
+    const { employeeId } = req.params;
+
+    const employee = await Employee.findById(employeeId)
+        .populate('departmentId', 'name')
+        .populate('designationId', 'name')
+        .populate('salaryStructureId', 'name');
+    if (!employee) {
+        res.status(404);
+        throw new Error('Employee not found');
+    }
+
+    const [payrolls, loans, advances, overtimes, leaves, attendanceRecords] = await Promise.all([
+        Payroll.find({ 'payslips.employeeId': employee._id })
+            .sort({ periodYear: -1, periodMonth: -1 }),
+        Loan.find({ employeeId: employee._id }).sort({ createdAt: -1 }),
+        Advance.find({ employeeId: employee._id }).sort({ deductYear: -1, deductMonth: -1, createdAt: -1 }),
+        Overtime.find({ employeeId: employee._id }).sort({ date: -1 }),
+        LeaveRequest.find({ employeeId: employee._id }).sort({ fromDate: -1 }),
+        Attendance.find({ employeeId: employee._id }).select('status lateMinutes overtimeMinutes'),
+    ]);
+
+    const payslips = [];
+    let totalGrossEarned = 0;
+    let totalNetPaid = 0;
+    let totalDeductions = 0;
+    let totalEpfEmployee = 0;
+    let totalEpfEmployer = 0;
+    let totalEtf = 0;
+    let totalApit = 0;
+    let totalLoanDeductedInPayroll = 0;
+    let totalAdvanceDeductedInPayroll = 0;
+
+    for (const pr of payrolls) {
+        const slip = pr.payslips.find((p) => String(p.employeeId) === String(employee._id));
+        if (!slip) continue;
+
+        const gross = Number(slip.grossEarnings || 0);
+        const ded = Number(slip.totalDeductions || 0);
+        const net = Number(slip.netPay || 0);
+        const epfEmp = Number(slip.epfEmployeeContribution || 0);
+        const epfEmpr = Number(slip.epfEmployerContribution || 0);
+        const etf = Number(slip.etfContribution || 0);
+        const apit = Number(slip.apitAmount || 0);
+        const loanDed = Number(slip.loanDeducted || 0);
+        const advDed = Number(slip.advanceDeducted || 0);
+
+        totalGrossEarned += gross;
+        totalDeductions += ded;
+        totalNetPaid += net;
+        totalEpfEmployee += epfEmp;
+        totalEpfEmployer += epfEmpr;
+        totalEtf += etf;
+        totalApit += apit;
+        totalLoanDeductedInPayroll += loanDed;
+        totalAdvanceDeductedInPayroll += advDed;
+
+        payslips.push({
+            payrollId: pr._id,
+            payrollNumber: pr.payrollNumber,
+            payrollStatus: pr.status,
+            periodMonth: pr.periodMonth,
+            periodYear: pr.periodYear,
+            periodStartDate: pr.periodStartDate,
+            periodEndDate: pr.periodEndDate,
+            paidAt: slip.paidAt || pr.paidAt,
+            paymentMethod: pr.paymentMethod,
+            paymentReference: slip.paymentReference || pr.paymentReference,
+            ...slip.toObject(),
+        });
+    }
+
+    const totalLoanAmount = loans
+        .filter((l) => l.status !== 'rejected')
+        .reduce((s, l) => s + Number(l.amount || 0), 0);
+    const totalLoanRemaining = loans
+        .filter((l) => ['approved', 'active'].includes(l.status))
+        .reduce((s, l) => s + Number(l.remainingBalance || 0), 0);
+    const totalLoanPaid = Math.max(0, totalLoanAmount - totalLoanRemaining);
+
+    const totalAdvancePending = advances
+        .filter((a) => a.status === 'pending')
+        .reduce((s, a) => s + Number(a.amount || 0), 0);
+    const totalAdvanceApproved = advances
+        .filter((a) => a.status === 'approved')
+        .reduce((s, a) => s + Number(a.amount || 0), 0);
+    const totalAdvanceDeducted = advances
+        .filter((a) => a.status === 'deducted')
+        .reduce((s, a) => s + Number(a.amount || 0), 0);
+
+    const totalOvertimeHours = overtimes
+        .filter((o) => o.status === 'approved')
+        .reduce((s, o) => s + Number(o.hours || 0), 0);
+    const totalApprovedOtAmount = overtimes
+        .filter((o) => o.status === 'approved')
+        .reduce((s, o) => s + Number(o.amount || 0), 0);
+
+    const attendanceSummary = {
+        totalRecords: attendanceRecords.length,
+        present: 0,
+        late: 0,
+        halfDay: 0,
+        absent: 0,
+        totalLateMinutes: 0,
+        totalOvertimeMinutes: 0,
+    };
+    for (const r of attendanceRecords) {
+        if (r.status === 'present') attendanceSummary.present++;
+        else if (r.status === 'late') attendanceSummary.late++;
+        else if (r.status === 'half_day') attendanceSummary.halfDay++;
+        else if (r.status === 'absent') attendanceSummary.absent++;
+        attendanceSummary.totalLateMinutes += Number(r.lateMinutes || 0);
+        attendanceSummary.totalOvertimeMinutes += Number(r.overtimeMinutes || 0);
+    }
+
+    const leaveSummary = {
+        totalRequests: leaves.length,
+        approvedDays: leaves
+            .filter((l) => l.status === 'approved')
+            .reduce((s, l) => s + Number(l.numberOfDays || 0), 0),
+        pendingDays: leaves
+            .filter((l) => l.status === 'pending')
+            .reduce((s, l) => s + Number(l.numberOfDays || 0), 0),
+        unpaidDays: leaves
+            .filter((l) => l.status === 'approved' && l.leaveType === 'unpaid')
+            .reduce((s, l) => s + Number(l.numberOfDays || 0), 0),
+    };
+
+    res.json({
+        success: true,
+        data: {
+            employee: {
+                _id: employee._id,
+                employeeCode: employee.employeeCode,
+                firstName: employee.firstName,
+                lastName: employee.lastName,
+                fullName: employee.fullName || `${employee.firstName} ${employee.lastName}`.trim(),
+                email: employee.email,
+                phone: employee.phone || employee.mobile,
+                department: employee.departmentId?.name || '—',
+                designation: employee.designationId?.name || '—',
+                salaryStructure: employee.salaryStructureId?.name || '—',
+                employmentType: employee.employmentType,
+                dateOfJoining: employee.dateOfJoining,
+                status: employee.status,
+                basicSalary: Number(employee.basicSalary || 0),
+                commissionRate: Number(employee.commissionRate || 0),
+                epfEtfEnrolled: employee.epfEtfEnrolled !== false,
+                epfNumber: employee.epfNumber || '',
+                etfNumber: employee.etfNumber || '',
+                bankDetails: employee.bankDetails || {},
+                leaveBalances: employee.leaveBalances || {},
+            },
+            summary: {
+                totalPayrolls: payslips.length,
+                totalGrossEarned: +totalGrossEarned.toFixed(2),
+                totalDeductions: +totalDeductions.toFixed(2),
+                totalNetPaid: +totalNetPaid.toFixed(2),
+                totalEpfEmployee: +totalEpfEmployee.toFixed(2),
+                totalEpfEmployer: +totalEpfEmployer.toFixed(2),
+                totalEpf: +(totalEpfEmployee + totalEpfEmployer).toFixed(2),
+                totalEtf: +totalEtf.toFixed(2),
+                totalStatutory: +(totalEpfEmployee + totalEpfEmployer + totalEtf).toFixed(2),
+                totalApit: +totalApit.toFixed(2),
+                totalLoanAmount: +totalLoanAmount.toFixed(2),
+                totalLoanRemaining: +totalLoanRemaining.toFixed(2),
+                totalLoanPaid: +totalLoanPaid.toFixed(2),
+                totalLoanDeductedInPayroll: +totalLoanDeductedInPayroll.toFixed(2),
+                totalAdvancePending: +totalAdvancePending.toFixed(2),
+                totalAdvanceApproved: +totalAdvanceApproved.toFixed(2),
+                totalAdvanceDeducted: +totalAdvanceDeducted.toFixed(2),
+                totalAdvanceDeductedInPayroll: +totalAdvanceDeductedInPayroll.toFixed(2),
+                totalOvertimeHours: +totalOvertimeHours.toFixed(2),
+                totalApprovedOtAmount: +totalApprovedOtAmount.toFixed(2),
+            },
+            payslips,
+            loans,
+            advances,
+            overtimes,
+            leaves,
+            attendanceSummary,
+            leaveSummary,
+        },
     });
 });

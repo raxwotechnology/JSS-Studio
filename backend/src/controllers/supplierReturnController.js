@@ -52,9 +52,10 @@ export const createSupplierReturn = asyncHandler(async (req, res) => {
 });
 
 export const getSupplierReturns = asyncHandler(async (req, res) => {
-    const { supplierId, status, page = 1, limit = 20 } = req.query;
+    const { supplierId, warehouseId, status, page = 1, limit = 20 } = req.query;
     const filter = {};
     if (supplierId) filter.supplierId = supplierId;
+    if (warehouseId) filter.warehouseId = warehouseId;
     if (status) filter.status = status;
 
     const skip = (Number(page) - 1) * Number(limit);
@@ -85,6 +86,78 @@ export const getSupplierReturnById = asyncHandler(async (req, res) => {
         .populate('createdBy', 'firstName lastName');
     if (!sr) { res.status(404); throw new Error('Supplier return not found'); }
     res.json({ success: true, data: sr });
+});
+
+/**
+ * PUT /api/supplier-returns/:id
+ * Update a draft/approved supplier return
+ */
+export const updateSupplierReturn = asyncHandler(async (req, res) => {
+    const sr = await SupplierReturn.findById(req.params.id);
+    if (!sr) { res.status(404); throw new Error('Supplier return not found'); }
+    if (!['draft', 'approved'].includes(sr.status)) {
+        res.status(400);
+        throw new Error(`Cannot edit return with status '${sr.status}'`);
+    }
+
+    const { supplierId, warehouseId, items, notes } = req.body;
+
+    if (supplierId) {
+        const supplier = await Supplier.findById(supplierId);
+        if (!supplier) { res.status(404); throw new Error('Supplier not found'); }
+        sr.supplierId = supplier._id;
+        sr.supplierSnapshot = { name: supplier.displayName, code: supplier.supplierCode };
+    }
+    if (warehouseId) sr.warehouseId = warehouseId;
+    if (notes !== undefined) sr.notes = notes;
+
+    if (Array.isArray(items) && items.length > 0) {
+        const productIds = items.map((i) => i.productId);
+        const products = await Product.find({ _id: { $in: productIds } });
+        const pMap = new Map(products.map((p) => [p._id.toString(), p]));
+        sr.items = items.map((i) => {
+            const p = pMap.get(i.productId);
+            if (!p) throw new Error(`Product ${i.productId} not found`);
+            return {
+                productId: p._id,
+                productCode: p.productCode,
+                productName: p.name,
+                unitOfMeasure: p.unitOfMeasure,
+                quantity: i.quantity,
+                unitPrice: i.unitPrice,
+                reason: i.reason,
+                reasonDescription: i.reasonDescription,
+                grnId: i.grnId,
+                poId: i.poId,
+            };
+        });
+    }
+
+    await sr.save();
+
+    const populated = await SupplierReturn.findById(sr._id)
+        .populate('supplierId', 'displayName supplierCode')
+        .populate('warehouseId', 'name warehouseCode')
+        .populate('items.productId', 'name productCode');
+
+    res.json({ success: true, message: 'Supplier return updated', data: populated });
+});
+
+/**
+ * DELETE /api/supplier-returns/:id
+ * Soft-delete a draft/approved/cancelled supplier return
+ */
+export const deleteSupplierReturn = asyncHandler(async (req, res) => {
+    const sr = await SupplierReturn.findById(req.params.id);
+    if (!sr) { res.status(404); throw new Error('Supplier return not found'); }
+    if (['sent', 'credit_received'].includes(sr.status)) {
+        res.status(400);
+        throw new Error('Cannot delete a supplier return that has already been sent');
+    }
+
+    sr.deletedAt = new Date();
+    await sr.save();
+    res.json({ success: true, message: 'Supplier return deleted' });
 });
 
 /**

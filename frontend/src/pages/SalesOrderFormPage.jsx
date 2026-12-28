@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
@@ -18,12 +18,18 @@ import { customersApi } from '../features/customers/customersApi';
 import { productsApi } from '../features/products/productsApi';
 import { stockApi } from '../features/stock/stockApi';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
-import { useCreateSalesOrder } from '../features/salesOrders/useSalesOrders';
+import { useCreateSalesOrder, useUpdateSalesOrder, useSalesOrder } from '../features/salesOrders/useSalesOrders';
 import QuickCreateCustomerModal from '../features/customers/QuickCreateCustomerModal';
 
 export default function SalesOrderFormPage() {
     const navigate = useNavigate();
+    const { id } = useParams();
+    const isEdit = !!id;
     const createOrder = useCreateSalesOrder();
+    const updateOrder = useUpdateSalesOrder();
+    const { data: existingData, isLoading: isLoadingExisting } = useSalesOrder(id);
+    const existingOrder = existingData?.data;
+    const [prefilled, setPrefilled] = useState(false);
 
     // Form state
     const [customerId, setCustomerId] = useState('');
@@ -55,13 +61,48 @@ export default function SalesOrderFormPage() {
     const products = productsData?.data || [];
     const warehouses = warehousesData?.data || [];
 
-    // Set default warehouse on load
+    // Set default warehouse on load (only when creating a new order)
     useEffect(() => {
-        if (!sourceWarehouseId && warehouses.length > 0) {
+        if (!isEdit && !sourceWarehouseId && warehouses.length > 0) {
             const def = warehouses.find((w) => w.isDefault) || warehouses[0];
             if (def) setSourceWarehouseId(def._id);
         }
-    }, [warehouses, sourceWarehouseId]);
+    }, [isEdit, warehouses, sourceWarehouseId]);
+
+    // Prefill form in edit mode
+    useEffect(() => {
+        if (isEdit && existingOrder && !prefilled) {
+            setCustomerId(existingOrder.customerId?._id || existingOrder.customerId || '');
+            setSourceWarehouseId(existingOrder.sourceWarehouseId?._id || existingOrder.sourceWarehouseId || '');
+            setShippingAddressLabel(existingOrder.shippingAddressLabel || '');
+            setPriority(existingOrder.priority || 'normal');
+            setRequestedDeliveryDate(
+                existingOrder.requestedDeliveryDate
+                    ? new Date(existingOrder.requestedDeliveryDate).toISOString().slice(0, 10)
+                    : ''
+            );
+            setCustomerNotes(existingOrder.customerNotes || '');
+            setInternalNotes(existingOrder.internalNotes || '');
+            setShippingCost(existingOrder.shippingCost || 0);
+            setOrderDiscountPercent(
+                existingOrder.orderDiscount?.type === 'percentage' ? (existingOrder.orderDiscount?.value || 0) : 0
+            );
+            setItems(
+                (existingOrder.items || []).map((it) => ({
+                    productId: it.productId?._id || it.productId,
+                    productCode: it.productCode || it.productId?.productCode || '',
+                    productName: it.productName || it.productId?.name || '',
+                    unitOfMeasure: it.unitOfMeasure || '',
+                    orderedQuantity: it.orderedQuantity || 1,
+                    unitPrice: it.unitPrice || 0,
+                    discountPercent: it.discountPercent || 0,
+                    taxRate: it.taxRate || 0,
+                    taxable: it.taxable !== false,
+                }))
+            );
+            setPrefilled(true);
+        }
+    }, [isEdit, existingOrder, prefilled]);
 
     const selectedWarehouse = warehouses.find((w) => w._id === sourceWarehouseId);
 
@@ -201,8 +242,8 @@ export default function SalesOrderFormPage() {
             return;
         }
 
-        // Client-side stock pre-check if approving (not draft)
-        if (!saveAsDraft) {
+        // Client-side stock pre-check if approving a new order (skip when editing existing)
+        if (!saveAsDraft && !isEdit) {
             for (const item of items) {
                 const stock = stockMap.get(item.productId);
                 const available = stock?.available || 0;
@@ -217,7 +258,7 @@ export default function SalesOrderFormPage() {
         const payload = {
             customerId,
             sourceWarehouseId,
-            source: 'direct',
+            source: existingOrder?.source || 'direct',
             shippingAddressLabel: shippingAddressLabel || undefined,
             requestedDeliveryDate: requestedDeliveryDate || undefined,
             priority,
@@ -235,28 +276,45 @@ export default function SalesOrderFormPage() {
             shippingCost: +shippingCost || 0,
             customerNotes: customerNotes || undefined,
             internalNotes: internalNotes || undefined,
-            status: saveAsDraft ? 'draft' : 'approved',
+            ...(isEdit ? {} : { status: saveAsDraft ? 'draft' : 'approved' }),
         };
 
         try {
-            const result = await createOrder.mutateAsync(payload);
-            navigate(`/sales-orders/${result.data._id}`);
+            if (isEdit) {
+                await updateOrder.mutateAsync({ id, data: payload });
+                navigate(`/sales-orders/${id}`);
+            } else {
+                const result = await createOrder.mutateAsync(payload);
+                navigate(`/sales-orders/${result.data._id}`);
+            }
         } catch { }
     };
+
+    if (isEdit && isLoadingExisting) {
+        return <div className="py-16 text-center text-gray-500">Loading sales order...</div>;
+    }
 
     return (
         <div>
             <PageHeader
-                title="New Sales Order"
+                title={isEdit ? `Edit Sales Order ${existingOrder?.orderNumber || ''}` : 'New Sales Order'}
                 description={selectedWarehouse
                     ? `Fulfilling from: ${selectedWarehouse.name}`
                     : 'Select a warehouse to begin'}
                 actions={
-                    <Button variant="outline" onClick={() => navigate('/sales-orders')}>
+                    <Button variant="outline" onClick={() => navigate(isEdit ? `/sales-orders/${id}` : '/sales-orders')}>
                         <ArrowLeft size={16} className="mr-1.5" /> Back
                     </Button>
                 }
             />
+            {isEdit && existingOrder && !['draft', 'pending_approval'].includes(existingOrder.status) && (
+                <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-center gap-2">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    <span>
+                        This order is already <strong>{existingOrder.status.replace('_', ' ')}</strong>. Updating it here updates the sales order record without modifying already-issued invoices or stock movements.
+                    </span>
+                </div>
+            )}
 
             <div className="grid grid-cols-3 gap-6">
                 <div className="col-span-2 space-y-6">
@@ -543,23 +601,35 @@ export default function SalesOrderFormPage() {
                         </div>
 
                         <div className="mt-6 space-y-2">
-                            <Button
-                                variant="primary" fullWidth
-                                onClick={() => handleSubmit(false)}
-                                loading={createOrder.isPending}
-                                disabled={items.length === 0 || !customerId || !sourceWarehouseId}>
-                                <Save size={16} className="mr-1.5" /> Create & Approve
-                            </Button>
-                            <Button
-                                variant="outline" fullWidth
-                                onClick={() => handleSubmit(true)}
-                                loading={createOrder.isPending}
-                                disabled={items.length === 0 || !customerId || !sourceWarehouseId}>
-                                Save as Draft
-                            </Button>
-                            <p className="text-xs text-gray-500 text-center pt-2">
-                                "Approve" reserves stock immediately. "Draft" doesn't.
-                            </p>
+                            {isEdit ? (
+                                <Button
+                                    variant="primary" fullWidth
+                                    onClick={() => handleSubmit(false)}
+                                    loading={updateOrder.isPending}
+                                    disabled={items.length === 0 || !customerId || !sourceWarehouseId}>
+                                    <Save size={16} className="mr-1.5" /> Save Changes
+                                </Button>
+                            ) : (
+                                <>
+                                    <Button
+                                        variant="primary" fullWidth
+                                        onClick={() => handleSubmit(false)}
+                                        loading={createOrder.isPending}
+                                        disabled={items.length === 0 || !customerId || !sourceWarehouseId}>
+                                        <Save size={16} className="mr-1.5" /> Create &amp; Approve
+                                    </Button>
+                                    <Button
+                                        variant="outline" fullWidth
+                                        onClick={() => handleSubmit(true)}
+                                        loading={createOrder.isPending}
+                                        disabled={items.length === 0 || !customerId || !sourceWarehouseId}>
+                                        Save as Draft
+                                    </Button>
+                                    <p className="text-xs text-gray-500 text-center pt-2">
+                                        &quot;Approve&quot; reserves stock immediately. &quot;Draft&quot; doesn&apos;t.
+                                    </p>
+                                </>
+                            )}
                         </div>
                     </Card>
                 </div>

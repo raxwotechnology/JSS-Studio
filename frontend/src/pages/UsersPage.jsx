@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus, Edit, Trash2, Search, UserCog, ShieldCheck, ShieldOff, Mail, Phone } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Plus, Edit, Trash2, Search, UserCog, ShieldCheck, ShieldOff, Shield, Mail, Phone, Users, X } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -10,7 +11,9 @@ import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import UserFormModal from '../features/users/UserFormModal';
+import RolesPage from './RolesPage';
 import { useUsers, useDeleteUser } from '../features/users/useUsers';
 import { ROLES, getRoleConfig } from '../features/users/roleConfig';
 import { useAuthStore } from '../store/authStore';
@@ -19,9 +22,16 @@ import { useAdminVerify } from '../features/auth/useAdminVerify';
 
 export default function UsersPage() {
     const { user: currentUser } = useAuthStore();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = searchParams.get('tab') === 'roles' ? 'roles' : 'users';
+    const setActiveTab = (tab) => {
+        if (tab === 'roles') setSearchParams({ tab: 'roles' });
+        else setSearchParams({});
+    };
 
     const [filters, setFilters] = useState({ search: '', role: '', isActive: '', page: 1, limit: 20 });
     const [isFormOpen, setIsFormOpen] = useState(false);
+    const [focusAccess, setFocusAccess] = useState(false);
     const [editing, setEditing] = useState(null);
     const [deactivating, setDeactivating] = useState(null);
 
@@ -62,11 +72,18 @@ export default function UsersPage() {
             render: (r) => {
                 const cfg = getRoleConfig(r.role);
                 return (
-                    <span
-                        className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
-                        style={{ backgroundColor: cfg.color }}>
-                        {cfg.label}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                        <span
+                            className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
+                            style={{ backgroundColor: cfg.color }}>
+                            {cfg.label}
+                        </span>
+                        {r.useCustomAccess && r.role !== 'admin' && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                <Shield size={10} /> Custom Access ({r.allowedModules?.length || 0})
+                            </span>
+                        )}
+                    </div>
                 );
             },
         },
@@ -87,11 +104,29 @@ export default function UsersPage() {
             render: (r) => new Date(r.createdAt).toLocaleDateString('en-LK'),
         },
         {
-            key: 'actions', label: 'Actions', width: '120px',
+            key: 'actions', label: 'Actions', width: '140px',
             render: (r) => (
                 <div className="flex gap-1">
+                    {r.role !== 'admin' && (
+                        <button
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setEditing(r);
+                                setFocusAccess(true);
+                                setIsFormOpen(true);
+                            }}
+                            className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded"
+                            title="Custom Access & Permissions">
+                            <Shield size={16} />
+                        </button>
+                    )}
                     <button
-                        onClick={(e) => { e.stopPropagation(); setEditing(r); setIsFormOpen(true); }}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setEditing(r);
+                            setFocusAccess(false);
+                            setIsFormOpen(true);
+                        }}
                         className="p-1.5 text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded"
                         title="Edit">
                         <Edit size={16} />
@@ -122,35 +157,114 @@ export default function UsersPage() {
         return acc;
     }, {});
 
+    const exportSummary = [
+        { label: 'Total Staff', value: total },
+        { label: 'Active (shown)', value: activeCount },
+        { label: 'Inactive (shown)', value: inactiveCount },
+        { label: 'Admins (shown)', value: roleCounts.admin || 0 },
+    ];
+    const exportSections = [{
+        title: 'Staff Users',
+        headers: ['Name', 'Email', 'Phone', 'Role', 'Access Type', 'Status', 'Last Login', 'Added Date'],
+        rows: users.map((r) => [
+            `${r.firstName || ''} ${r.lastName || ''}`.trim(),
+            r.email || '',
+            r.phone || '—',
+            getRoleConfig(r.role).label,
+            r.useCustomAccess && r.role !== 'admin'
+                ? `Custom (${r.allowedModules?.length || 0} modules)`
+                : 'Default Role',
+            r.isActive ? 'Active' : 'Inactive',
+            r.lastLoginAt ? new Date(r.lastLoginAt).toLocaleDateString('en-LK') : 'Never',
+            r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-LK') : '—',
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader
-                title="Users"
-                description="Manage team members and their access levels"
+                title="Staff / Users"
+                description="Manage team members, roles, and custom access permissions"
                 actions={
-                    <Button variant="primary" onClick={() => { setEditing(null); setIsFormOpen(true); }}>
-                        <Plus size={16} className="mr-1.5" /> Add User
-                    </Button>
+                    activeTab === 'users' && (
+                        <>
+                            <ReportExportButtons
+                                title="Staff & Users Report"
+                                subtitle={
+                                    filters.role
+                                        ? `Role: ${getRoleConfig(filters.role).label}`
+                                        : filters.isActive === 'true'
+                                        ? 'Active Staff'
+                                        : filters.isActive === 'false'
+                                        ? 'Inactive Staff'
+                                        : 'All Staff'
+                                }
+                                filename="staff-users-report"
+                                summary={exportSummary}
+                                sections={exportSections}
+                                orientation="landscape"
+                                disabled={users.length === 0}
+                                emptyMessage="No staff records to export"
+                            />
+                            <Button variant="primary" onClick={() => { setEditing(null); setFocusAccess(false); setIsFormOpen(true); }}>
+                                <Plus size={16} className="mr-1.5" /> Add User
+                            </Button>
+                        </>
+                    )
                 }
             />
 
-            <div className="grid grid-cols-4 gap-4 mb-6">
-                <Card className="p-4">
-                    <p className="text-sm text-gray-600">Total Users</p>
-                    <p className="text-2xl font-semibold">{total}</p>
-                </Card>
-                <Card className="p-4">
-                    <p className="text-sm text-gray-600">Active</p>
-                    <p className="text-2xl font-semibold text-green-600">{activeCount}</p>
-                </Card>
-                <Card className="p-4">
-                    <p className="text-sm text-gray-600">Inactive</p>
-                    <p className="text-2xl font-semibold text-gray-500">{inactiveCount}</p>
-                </Card>
-                <Card className="p-4">
-                    <p className="text-sm text-gray-600">Admins</p>
-                    <p className="text-2xl font-semibold text-red-600">{roleCounts.admin || 0}</p>
-                </Card>
+            {/* Tabs: Staff / Users & User Roles */}
+            <div className="flex items-center gap-2 border-b border-gray-200 mb-6">
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('users')}
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition cursor-pointer ${
+                        activeTab === 'users'
+                            ? 'border-indigo-600 text-indigo-600'
+                            : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300'
+                    }`}
+                >
+                    <Users size={16} /> Staff / Users
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('roles')}
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition cursor-pointer ${
+                        activeTab === 'roles'
+                            ? 'border-indigo-600 text-indigo-600'
+                            : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300'
+                    }`}
+                >
+                    <ShieldCheck size={16} /> User Roles
+                </button>
+            </div>
+
+            {activeTab === 'roles' ? (
+                <RolesPage embedded onConfigureUsers={() => setActiveTab('users')} />
+            ) : (
+                <>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Total Users</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{total}</p>
+                    <p className="text-xs opacity-75 mt-0.5">All accounts</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Active</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{activeCount}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Enabled users</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-slate-50 text-slate-700 border-slate-200 min-w-0">
+                    <p className="text-xs font-medium">Inactive</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{inactiveCount}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Disabled users</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-red-50 text-red-700 border-red-200 min-w-0">
+                    <p className="text-xs font-medium">Admins</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{roleCounts.admin || 0}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Full access</p>
+                </div>
             </div>
 
             <Card>
@@ -176,6 +290,17 @@ export default function UsersPage() {
                             value={filters.isActive}
                             onChange={(e) => setFilters((f) => ({ ...f, isActive: e.target.value, page: 1 }))} />
                     </div>
+                    {(filters.search || filters.role || filters.isActive) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFilters({ search: '', role: '', isActive: '', page: 1, limit: 20 })}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
 
                 {isLoading ? (
@@ -194,11 +319,14 @@ export default function UsersPage() {
                     </>
                 )}
             </Card>
+                </>
+            )}
 
             <UserFormModal
                 isOpen={isFormOpen}
-                onClose={() => { setIsFormOpen(false); setEditing(null); }}
+                onClose={() => { setIsFormOpen(false); setEditing(null); setFocusAccess(false); }}
                 user={editing}
+                focusAccess={focusAccess}
             />
 
             <ConfirmDialog

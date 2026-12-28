@@ -1,7 +1,7 @@
 import express from 'express';
 import {
     createSupplier, getSuppliers, getSupplierById,
-    updateSupplier, deleteSupplier,
+    getSupplierOutstanding, updateSupplier, deleteSupplier,
 } from '../controllers/supplierController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 import { validate } from '../middleware/validateMiddleware.js';
@@ -14,6 +14,8 @@ router
     .route('/')
     .get(getSuppliers)
     .post(authorize('admin', 'manager', 'accountant'), validate(createSupplierSchema), createSupplier);
+
+router.get('/:id/outstanding', getSupplierOutstanding);
 
 router
     .route('/:id')

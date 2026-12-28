@@ -64,9 +64,11 @@ const grnSchema = new mongoose.Schema({
 
     status: {
         type: String,
-        enum: ['draft', 'received', 'qc_pending', 'completed', 'rejected'],
+        enum: ['draft', 'received', 'qc_pending', 'completed', 'rejected', 'cancelled'],
         default: 'draft',
     },
+    cancelledAt: Date,
+    cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 
     hasDiscrepancy: { type: Boolean, default: false },
     discrepancyNotes: String,

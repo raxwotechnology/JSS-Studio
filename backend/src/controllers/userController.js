@@ -33,10 +33,21 @@ export const getUserById = asyncHandler(async (req, res) => {
 });
 
 export const updateUser = asyncHandler(async (req, res) => {
-    const { firstName, lastName, phone, role, isActive } = req.body;
+    const {
+        firstName, lastName, phone, role, isActive,
+        nic, address, useCustomAccess, allowedModules, permissions,
+    } = req.body;
+
+    const updates = { firstName, lastName, phone, role, isActive };
+    if (nic !== undefined) updates.nic = nic;
+    if (address !== undefined) updates.address = address;
+    if (useCustomAccess !== undefined) updates.useCustomAccess = Boolean(useCustomAccess);
+    if (allowedModules !== undefined) updates.allowedModules = allowedModules;
+    if (permissions !== undefined) updates.permissions = permissions;
+
     const user = await User.findByIdAndUpdate(
         req.params.id,
-        { firstName, lastName, phone, role, isActive },
+        updates,
         { new: true, runValidators: true }
     );
     if (!user) { res.status(404); throw new Error('User not found'); }

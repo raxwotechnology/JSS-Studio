@@ -98,6 +98,10 @@ const customerSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: 'User',
         },
+        branchId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Warehouse',
+        },
 
         // Commercial terms
         paymentTerms: {
@@ -154,6 +158,7 @@ const customerSchema = new mongoose.Schema(
 customerSchema.index({ displayName: 'text', companyName: 'text' });
 customerSchema.index({ customerGroupId: 1, status: 1 });
 customerSchema.index({ assignedSalesRep: 1 });
+customerSchema.index({ branchId: 1, status: 1 });
 customerSchema.index({ status: 1 });
 
 // Auto-generate code

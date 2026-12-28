@@ -28,6 +28,15 @@ export const createSalesOrderSchema = z.object({
     }).optional(),
     shippingCost: z.coerce.number().min(0).optional(),
     otherCharges: z.coerce.number().min(0).optional(),
+    otherChargeLabel: z.string().optional(),
+    returnItems: z.array(z.object({
+        productId: objectId,
+        quantityReturned: z.coerce.number().min(0.01),
+        unitPrice: z.coerce.number().min(0),
+        condition: z.enum(['resellable', 'damaged']).optional(),
+        reason: z.string().optional(),
+    })).optional(),
+    returnRefundMethod: z.enum(['cash', 'credit_note']).optional(),
     otherChargeLabel: z.string().max(100).optional(),
     priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(),
     customerNotes: z.string().optional(),
@@ -38,12 +47,15 @@ export const createSalesOrderSchema = z.object({
     creditOverrideReason: z.string().optional(),
     cashReceived: z.coerce.number().min(0).optional(),
     changeReturned: z.coerce.number().min(0).optional(),
-    paymentMethod: z.enum(['cash', 'card', 'bank_transfer', 'cheque', 'other']).optional(),
+    paymentMethod: z.enum(['cash', 'card', 'bank_transfer', 'cheque', 'credit_payment', 'other']).optional(),
     transactionReference: z.string().optional(),
     bankName: z.string().optional(),
     chequeNumber: z.string().optional(),
     chequeDate: z.string().optional(),
     bankAccountId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
+    receiptDelivery: z.enum(['print', 'sms', 'both']).optional(),
+    smsPhone: z.string().optional(),
+    frontendBaseUrl: z.string().optional(),
 });
 
 export const updateSalesOrderSchema = createSalesOrderSchema.partial();
