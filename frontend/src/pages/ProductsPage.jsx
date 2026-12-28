@@ -18,7 +18,8 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import ProductFormModal from '../features/products/ProductFormModal';
 import ProductImportModal from '../features/products/ProductImportModal';
 import ProductBulkEditModal from '../features/products/ProductBulkEditModal';
-import { useProducts, useCategories, useDeleteProduct } from '../features/products/useProducts';
+import { useProducts, useCategories, useBrands, useDeleteProduct } from '../features/products/useProducts';
+import { useSuppliers } from '../features/suppliers/useSuppliers';
 import { productsApi } from '../features/products/productsApi';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { exportReportToExcel, exportReportToPdf } from '../utils/reportExport';
@@ -38,6 +39,8 @@ export default function ProductsPage() {
     const [filters, setFilters] = useState({
         search: '',
         categoryId: '',
+        brandId: '',
+        supplierId: '',
         status: '',
         page: 1,
         limit: 10,
@@ -54,6 +57,8 @@ export default function ProductsPage() {
 
     const { data, isLoading, isFetching } = useProducts(filters);
     const { data: categoriesData } = useCategories();
+    const { data: brandsData } = useBrands();
+    const { data: suppliersData } = useSuppliers({ limit: 500 });
     const { data: settingsRes } = useCompanySettings();
     const deleteProduct = useDeleteProduct();
 
@@ -65,6 +70,24 @@ export default function ProductsPage() {
         value: c._id,
         label: c.name,
     }));
+    const brandOptions = (brandsData?.data || []).map((b) => ({
+        value: b._id,
+        label: b.name,
+    }));
+    const supplierOptions = (suppliersData?.data || []).map((s) => ({
+        value: s._id,
+        label: s.displayName || s.companyName || 'Unnamed',
+    }));
+
+    const hasActiveFilters = Boolean(
+        filters.search || filters.categoryId || filters.brandId || filters.supplierId || filters.status
+    );
+
+    const activeOnPage = products.filter((p) => p.status === 'active').length;
+    const callPriceOnPage = products.filter((p) => (p.callPrice || 0) > 0).length;
+    const avgSellPrice = products.length > 0
+        ? products.reduce((sum, p) => sum + (Number(p.basePrice) || 0), 0) / products.length
+        : 0;
 
     const formatPrice = (price) => {
         return new Intl.NumberFormat('en-LK', {
@@ -139,8 +162,8 @@ export default function ProductsPage() {
         {
             key: 'productCode',
             label: 'Code',
-            width: '120px',
-            render: (row) => <span className="font-mono text-xs">{row.productCode}</span>,
+            width: '110px',
+            render: (row) => <span className="text-xs font-medium text-gray-700 tabular-nums whitespace-nowrap">{row.productCode}</span>,
         },
         {
             key: 'name',
@@ -184,7 +207,7 @@ export default function ProductsPage() {
                 <div className="flex flex-col">
                     <span className="font-medium text-amber-700">{formatPrice(row.callPrice)}</span>
                     {row.callPriceUpdatedAt && (
-                        <span className="text-[10px] text-gray-500 mt-0.5" title="Call Price Last Updated">
+                        <span className="text-[10px] text-gray-500 mt-0.5 whitespace-nowrap" title="Call Price Last Updated">
                             {new Date(row.callPriceUpdatedAt).toLocaleString()}
                         </span>
                     )}
@@ -267,6 +290,8 @@ export default function ProductsPage() {
             const res = await productsApi.list({
                 search: filters.search || undefined,
                 categoryId: filters.categoryId || undefined,
+                brandId: filters.brandId || undefined,
+                supplierId: filters.supplierId || undefined,
                 status: filters.status || undefined,
                 page: 1,
                 limit: 10000,
@@ -286,7 +311,11 @@ export default function ProductsPage() {
             };
 
             const selectedCat = categoryOptions.find((c) => c.value === filters.categoryId)?.label || 'All Categories';
+            const selectedBrand = brandOptions.find((b) => b.value === filters.brandId)?.label;
+            const selectedSupplier = supplierOptions.find((sp) => sp.value === filters.supplierId)?.label;
             const subtitleParts = [selectedCat];
+            if (selectedBrand) subtitleParts.push(`Brand: ${selectedBrand}`);
+            if (selectedSupplier) subtitleParts.push(`Supplier: ${selectedSupplier}`);
             if (filters.status) subtitleParts.push(`Status: ${filters.status}`);
             if (filters.search) subtitleParts.push(`Search: "${filters.search}"`);
             const subtitle = subtitleParts.join(' • ');
@@ -394,20 +423,18 @@ export default function ProductsPage() {
                             </>
                         )}
                         <Button
-                            variant="outline"
+                            variant="excel"
                             onClick={() => handleExport('excel')}
                             loading={exportingType === 'excel'}
                             disabled={!!exportingType || total === 0}
-                            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
                         >
                             <FileSpreadsheet size={16} className="mr-1.5" /> Export Excel
                         </Button>
                         <Button
-                            variant="primary"
+                            variant="danger"
                             onClick={() => handleExport('pdf')}
                             loading={exportingType === 'pdf'}
                             disabled={!!exportingType || total === 0}
-                            className="bg-[#0F2744] hover:bg-[#16365e] text-white"
                         >
                             <FileText size={16} className="mr-1.5" /> Export PDF
                         </Button>
@@ -421,30 +448,76 @@ export default function ProductsPage() {
                 }
             />
 
+            {/* Overview boxes */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Total Products</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{total}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Matching filter</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Active</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{activeOnPage}</p>
+                    <p className="text-xs opacity-75 mt-0.5">On this page</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-yellow-50 text-yellow-700 border-yellow-200 min-w-0">
+                    <p className="text-xs font-medium">With Call Price</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{callPriceOnPage}</p>
+                    <p className="text-xs opacity-75 mt-0.5">On this page</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 min-w-0">
+                    <p className="text-xs font-medium">Avg. Sell Price</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate" title={formatPrice(avgSellPrice)}>
+                        {formatPrice(avgSellPrice)}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Shown products</p>
+                </div>
+            </div>
+
             <Card>
                 {/* Filters */}
-                <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3">
+                <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3 items-center">
                     <div className="relative flex-1 min-w-[200px]">
                         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                         <input
                             type="text"
                             placeholder="Search by name, SKU, code..."
-                            className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 text-sm"
+                            className="w-full h-[40px] pl-9 pr-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 text-[13px]"
                             value={filters.search}
                             onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
                         />
                     </div>
-                    <div className="w-48">
-                        <Select disabled={isView} 
+                    <div className="w-44">
+                        <Select
                             placeholder="All Categories"
+                            selectClassName="text-[13px] py-2 h-[40px]"
                             options={categoryOptions}
                             value={filters.categoryId}
                             onChange={(e) => setFilters((f) => ({ ...f, categoryId: e.target.value, page: 1 }))}
                         />
                     </div>
                     <div className="w-40">
-                        <Select disabled={isView} 
+                        <Select
+                            placeholder="All Brands"
+                            selectClassName="text-[13px] py-2 h-[40px]"
+                            options={brandOptions}
+                            value={filters.brandId}
+                            onChange={(e) => setFilters((f) => ({ ...f, brandId: e.target.value, page: 1 }))}
+                        />
+                    </div>
+                    <div className="w-44">
+                        <Select
+                            placeholder="All Suppliers"
+                            selectClassName="text-[13px] py-2 h-[40px]"
+                            options={supplierOptions}
+                            value={filters.supplierId}
+                            onChange={(e) => setFilters((f) => ({ ...f, supplierId: e.target.value, page: 1 }))}
+                        />
+                    </div>
+                    <div className="w-36">
+                        <Select
                             placeholder="All Statuses"
+                            selectClassName="text-[13px] py-2 h-[40px]"
                             options={[
                                 { value: 'active', label: 'Active' },
                                 { value: 'inactive', label: 'Inactive' },
@@ -455,6 +528,25 @@ export default function ProductsPage() {
                             onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
                         />
                     </div>
+                    {hasActiveFilters && (
+                        <Button
+                            variant="outline"
+                            className="h-[40px] text-[13px] shrink-0"
+                            onClick={() =>
+                                setFilters((f) => ({
+                                    ...f,
+                                    search: '',
+                                    categoryId: '',
+                                    brandId: '',
+                                    supplierId: '',
+                                    status: '',
+                                    page: 1,
+                                }))
+                            }
+                        >
+                            <X size={14} className="mr-1" /> Reset
+                        </Button>
+                    )}
                 </div>
 
                 {/* Bulk Selection Bar */}

@@ -5,6 +5,9 @@ import Expense from '../models/Expense.js';
 import BankAccount from '../models/BankAccount.js';
 import Loan from '../models/Loan.js';
 import Advance from '../models/Advance.js';
+import Overtime from '../models/Overtime.js';
+import LeaveRequest from '../models/LeaveRequest.js';
+import Attendance from '../models/Attendance.js';
 import {
     countWorkingDays,
     getEmployeeMonthAttendance,
@@ -441,4 +444,194 @@ export const getMyPayslips = asyncHandler(async (req, res) => {
     });
 
     res.json({ success: true, data: mySlips });
+});
+
+/**
+ * GET /api/payroll/employee-history/:employeeId
+ * Full financial & payroll history for a single employee
+ */
+export const getEmployeeFinanceHistory = asyncHandler(async (req, res) => {
+    const { employeeId } = req.params;
+
+    const employee = await Employee.findById(employeeId)
+        .populate('departmentId', 'name')
+        .populate('designationId', 'name')
+        .populate('salaryStructureId', 'name');
+    if (!employee) {
+        res.status(404);
+        throw new Error('Employee not found');
+    }
+
+    const [payrolls, loans, advances, overtimes, leaves, attendanceRecords] = await Promise.all([
+        Payroll.find({ 'payslips.employeeId': employee._id })
+            .sort({ periodYear: -1, periodMonth: -1 }),
+        Loan.find({ employeeId: employee._id }).sort({ createdAt: -1 }),
+        Advance.find({ employeeId: employee._id }).sort({ deductYear: -1, deductMonth: -1, createdAt: -1 }),
+        Overtime.find({ employeeId: employee._id }).sort({ date: -1 }),
+        LeaveRequest.find({ employeeId: employee._id }).sort({ fromDate: -1 }),
+        Attendance.find({ employeeId: employee._id }).select('status lateMinutes overtimeMinutes'),
+    ]);
+
+    const payslips = [];
+    let totalGrossEarned = 0;
+    let totalNetPaid = 0;
+    let totalDeductions = 0;
+    let totalEpfEmployee = 0;
+    let totalEpfEmployer = 0;
+    let totalEtf = 0;
+    let totalApit = 0;
+    let totalLoanDeductedInPayroll = 0;
+    let totalAdvanceDeductedInPayroll = 0;
+
+    for (const pr of payrolls) {
+        const slip = pr.payslips.find((p) => String(p.employeeId) === String(employee._id));
+        if (!slip) continue;
+
+        const gross = Number(slip.grossEarnings || 0);
+        const ded = Number(slip.totalDeductions || 0);
+        const net = Number(slip.netPay || 0);
+        const epfEmp = Number(slip.epfEmployeeContribution || 0);
+        const epfEmpr = Number(slip.epfEmployerContribution || 0);
+        const etf = Number(slip.etfContribution || 0);
+        const apit = Number(slip.apitAmount || 0);
+        const loanDed = Number(slip.loanDeducted || 0);
+        const advDed = Number(slip.advanceDeducted || 0);
+
+        totalGrossEarned += gross;
+        totalDeductions += ded;
+        totalNetPaid += net;
+        totalEpfEmployee += epfEmp;
+        totalEpfEmployer += epfEmpr;
+        totalEtf += etf;
+        totalApit += apit;
+        totalLoanDeductedInPayroll += loanDed;
+        totalAdvanceDeductedInPayroll += advDed;
+
+        payslips.push({
+            payrollId: pr._id,
+            payrollNumber: pr.payrollNumber,
+            payrollStatus: pr.status,
+            periodMonth: pr.periodMonth,
+            periodYear: pr.periodYear,
+            periodStartDate: pr.periodStartDate,
+            periodEndDate: pr.periodEndDate,
+            paidAt: slip.paidAt || pr.paidAt,
+            paymentMethod: pr.paymentMethod,
+            paymentReference: slip.paymentReference || pr.paymentReference,
+            ...slip.toObject(),
+        });
+    }
+
+    const totalLoanAmount = loans
+        .filter((l) => l.status !== 'rejected')
+        .reduce((s, l) => s + Number(l.amount || 0), 0);
+    const totalLoanRemaining = loans
+        .filter((l) => ['approved', 'active'].includes(l.status))
+        .reduce((s, l) => s + Number(l.remainingBalance || 0), 0);
+    const totalLoanPaid = Math.max(0, totalLoanAmount - totalLoanRemaining);
+
+    const totalAdvancePending = advances
+        .filter((a) => a.status === 'pending')
+        .reduce((s, a) => s + Number(a.amount || 0), 0);
+    const totalAdvanceApproved = advances
+        .filter((a) => a.status === 'approved')
+        .reduce((s, a) => s + Number(a.amount || 0), 0);
+    const totalAdvanceDeducted = advances
+        .filter((a) => a.status === 'deducted')
+        .reduce((s, a) => s + Number(a.amount || 0), 0);
+
+    const totalOvertimeHours = overtimes
+        .filter((o) => o.status === 'approved')
+        .reduce((s, o) => s + Number(o.hours || 0), 0);
+    const totalApprovedOtAmount = overtimes
+        .filter((o) => o.status === 'approved')
+        .reduce((s, o) => s + Number(o.amount || 0), 0);
+
+    const attendanceSummary = {
+        totalRecords: attendanceRecords.length,
+        present: 0,
+        late: 0,
+        halfDay: 0,
+        absent: 0,
+        totalLateMinutes: 0,
+        totalOvertimeMinutes: 0,
+    };
+    for (const r of attendanceRecords) {
+        if (r.status === 'present') attendanceSummary.present++;
+        else if (r.status === 'late') attendanceSummary.late++;
+        else if (r.status === 'half_day') attendanceSummary.halfDay++;
+        else if (r.status === 'absent') attendanceSummary.absent++;
+        attendanceSummary.totalLateMinutes += Number(r.lateMinutes || 0);
+        attendanceSummary.totalOvertimeMinutes += Number(r.overtimeMinutes || 0);
+    }
+
+    const leaveSummary = {
+        totalRequests: leaves.length,
+        approvedDays: leaves
+            .filter((l) => l.status === 'approved')
+            .reduce((s, l) => s + Number(l.numberOfDays || 0), 0),
+        pendingDays: leaves
+            .filter((l) => l.status === 'pending')
+            .reduce((s, l) => s + Number(l.numberOfDays || 0), 0),
+        unpaidDays: leaves
+            .filter((l) => l.status === 'approved' && l.leaveType === 'unpaid')
+            .reduce((s, l) => s + Number(l.numberOfDays || 0), 0),
+    };
+
+    res.json({
+        success: true,
+        data: {
+            employee: {
+                _id: employee._id,
+                employeeCode: employee.employeeCode,
+                firstName: employee.firstName,
+                lastName: employee.lastName,
+                fullName: employee.fullName || `${employee.firstName} ${employee.lastName}`.trim(),
+                email: employee.email,
+                phone: employee.phone || employee.mobile,
+                department: employee.departmentId?.name || '—',
+                designation: employee.designationId?.name || '—',
+                salaryStructure: employee.salaryStructureId?.name || '—',
+                employmentType: employee.employmentType,
+                dateOfJoining: employee.dateOfJoining,
+                status: employee.status,
+                basicSalary: Number(employee.basicSalary || 0),
+                commissionRate: Number(employee.commissionRate || 0),
+                epfEtfEnrolled: employee.epfEtfEnrolled !== false,
+                epfNumber: employee.epfNumber || '',
+                etfNumber: employee.etfNumber || '',
+                bankDetails: employee.bankDetails || {},
+                leaveBalances: employee.leaveBalances || {},
+            },
+            summary: {
+                totalPayrolls: payslips.length,
+                totalGrossEarned: +totalGrossEarned.toFixed(2),
+                totalDeductions: +totalDeductions.toFixed(2),
+                totalNetPaid: +totalNetPaid.toFixed(2),
+                totalEpfEmployee: +totalEpfEmployee.toFixed(2),
+                totalEpfEmployer: +totalEpfEmployer.toFixed(2),
+                totalEpf: +(totalEpfEmployee + totalEpfEmployer).toFixed(2),
+                totalEtf: +totalEtf.toFixed(2),
+                totalStatutory: +(totalEpfEmployee + totalEpfEmployer + totalEtf).toFixed(2),
+                totalApit: +totalApit.toFixed(2),
+                totalLoanAmount: +totalLoanAmount.toFixed(2),
+                totalLoanRemaining: +totalLoanRemaining.toFixed(2),
+                totalLoanPaid: +totalLoanPaid.toFixed(2),
+                totalLoanDeductedInPayroll: +totalLoanDeductedInPayroll.toFixed(2),
+                totalAdvancePending: +totalAdvancePending.toFixed(2),
+                totalAdvanceApproved: +totalAdvanceApproved.toFixed(2),
+                totalAdvanceDeducted: +totalAdvanceDeducted.toFixed(2),
+                totalAdvanceDeductedInPayroll: +totalAdvanceDeductedInPayroll.toFixed(2),
+                totalOvertimeHours: +totalOvertimeHours.toFixed(2),
+                totalApprovedOtAmount: +totalApprovedOtAmount.toFixed(2),
+            },
+            payslips,
+            loans,
+            advances,
+            overtimes,
+            leaves,
+            attendanceSummary,
+            leaveSummary,
+        },
+    });
 });

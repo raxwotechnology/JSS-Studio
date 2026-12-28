@@ -12,6 +12,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
+import Select from '../components/ui/Select';
 import KpiCard from '../components/ui/KpiCard';
 import { invoicesApi } from '../features/invoices/invoicesApi';
 import { customersApi } from '../features/customers/customersApi';
@@ -288,6 +289,12 @@ export default function CreditInvoicesPage() {
             if (amt > (payInvoice?.balanceDue || 0) + 0.01) {
                 throw new Error(`Amount cannot exceed balance due (${fmt(payInvoice.balanceDue)})`);
             }
+            if (payMethod === 'cheque' && !payChequeNumber.trim()) {
+                throw new Error('Please enter the cheque number');
+            }
+            if (payMethod === 'bank_transfer' && !payRef.trim() && !payBankAccountId) {
+                throw new Error('Please select a deposit account or enter the transfer reference #');
+            }
             const res = await paymentsApi.create({
                 direction: 'received',
                 customerId: payInvoice.customerId?._id || payInvoice.customerId,
@@ -390,48 +397,86 @@ export default function CreditInvoicesPage() {
             />
 
             {/* KPIs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <KpiCard label="Total Credit Billed" value={fmt(kpis.totalBilled)} subtext={`${allCreditInvoices.length} invoices`} />
-                <KpiCard label="Total Collected" value={fmt(kpis.totalCollected)} />
-                <KpiCard label="Outstanding Balance" value={fmt(kpis.totalBalance)} />
-                <KpiCard label="Overdue Amount" value={fmt(kpis.overdue)} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <KpiCard
+                    label="Total Credit Billed"
+                    value={fmt(kpis.totalBilled)}
+                    subtext={`${allCreditInvoices.length} invoice${allCreditInvoices.length === 1 ? '' : 's'}`}
+                    icon={CreditCard}
+                    cardClass="bg-indigo-50 text-indigo-700 border-indigo-200"
+                    iconBg="bg-indigo-100/80"
+                    iconColor="text-indigo-700"
+                />
+                <KpiCard
+                    label="Total Collected"
+                    value={fmt(kpis.totalCollected)}
+                    subtext="Payments received"
+                    icon={CheckCircle2}
+                    cardClass="bg-green-50 text-green-700 border-green-200"
+                    iconBg="bg-green-100/80"
+                    iconColor="text-green-700"
+                />
+                <KpiCard
+                    label="Outstanding Balance"
+                    value={fmt(kpis.totalBalance)}
+                    subtext="Pending collection"
+                    icon={Clock}
+                    cardClass="bg-yellow-50 text-yellow-700 border-yellow-200"
+                    iconBg="bg-yellow-100/80"
+                    iconColor="text-yellow-700"
+                />
+                <KpiCard
+                    label="Overdue Amount"
+                    value={fmt(kpis.overdue)}
+                    subtext="Past due date"
+                    icon={AlertCircle}
+                    cardClass="bg-red-50 text-red-700 border-red-200"
+                    iconBg="bg-red-100/80"
+                    iconColor="text-red-700"
+                />
             </div>
 
             {/* Filters */}
             <Card className="p-4">
-                <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-                    <div className="relative flex-1 max-w-md">
+                <div className="flex flex-wrap gap-3 items-center">
+                    <div className="relative flex-1 min-w-[220px]">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
                         <input
                             type="text"
                             placeholder="Search invoice #, customer name or phone..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="w-full h-[38px] pl-9 pr-3 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
                         />
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                        {[
-                            { key: 'all', label: 'All' },
-                            { key: 'unpaid', label: 'Unpaid' },
-                            { key: 'partially_paid', label: 'Partial' },
-                            { key: 'overdue', label: 'Overdue' },
-                            { key: 'paid', label: 'Paid' },
-                        ].map((tab) => (
-                            <button
-                                key={tab.key}
-                                type="button"
-                                onClick={() => setStatusFilter(tab.key)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                                    statusFilter === tab.key
-                                        ? 'bg-indigo-600 text-white'
-                                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                                }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
+                    <Select
+                        className="w-44 shrink-0"
+                        selectClassName="h-[38px] text-sm"
+                        placeholder="All Statuses"
+                        options={[
+                            { value: 'all', label: 'All Statuses' },
+                            { value: 'unpaid', label: 'Unpaid' },
+                            { value: 'partially_paid', label: 'Partial' },
+                            { value: 'overdue', label: 'Overdue' },
+                            { value: 'paid', label: 'Paid' },
+                        ]}
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value || 'all')}
+                    />
+                    {(search.trim() !== '' || statusFilter !== 'all') && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setSearch('');
+                                setStatusFilter('all');
+                            }}
+                            className="h-[38px] shrink-0"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
             </Card>
 
@@ -742,10 +787,10 @@ export default function CreditInvoicesPage() {
                 isOpen={!!payInvoice}
                 onClose={() => setPayInvoice(null)}
                 title={`Record Partial Payment — ${payInvoice?.invoiceNumber || ''}`}
-                size="md"
+                size="lg"
             >
                 {payInvoice && (
-                    <div className="p-6 space-y-4">
+                    <div className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1.5 text-sm">
                             <div className="flex justify-between">
                                 <span className="text-gray-500">Customer</span>
@@ -794,81 +839,174 @@ export default function CreditInvoicesPage() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-700 mb-1">Payment Method</label>
-                                <select
-                                    value={payMethod}
-                                    onChange={(e) => setPayMethod(e.target.value)}
-                                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
-                                >
-                                    <option value="cash">Cash</option>
-                                    <option value="card">Card</option>
-                                    <option value="bank_transfer">Bank Transfer</option>
-                                    <option value="cheque">Cheque</option>
-                                </select>
+                        <Select
+                            label="Payment Method"
+                            required
+                            options={[
+                                { value: 'cash', label: 'Cash' },
+                                { value: 'card', label: 'Card' },
+                                { value: 'bank_transfer', label: 'Bank Transfer' },
+                                { value: 'cheque', label: 'Cheque' },
+                            ]}
+                            value={payMethod}
+                            onChange={(e) => {
+                                const m = e.target.value;
+                                setPayMethod(m);
+                                setPayRef('');
+                                setPayBankName('');
+                                setPayChequeNumber('');
+                                setPayBankAccountId('');
+                            }}
+                        />
+
+                        {payMethod === 'cash' && (
+                            <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-800">
+                                Cash payment will be recorded directly to today&apos;s cash receipts.
                             </div>
-                            {bankAccounts.length > 0 && (
-                                <div>
-                                    <label className="block text-xs font-semibold text-gray-700 mb-1">Deposit Account</label>
-                                    <select
+                        )}
+
+                        {payMethod === 'card' && (
+                            <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-3.5 space-y-3">
+                                <p className="text-xs font-bold uppercase tracking-wider text-blue-800">Card Payment Details</p>
+                                {bankAccounts.length > 0 && (
+                                    <Select
+                                        label="Settlement Bank Account (optional)"
+                                        placeholder="Default Account"
+                                        options={bankAccounts.map((b) => ({
+                                            value: b._id,
+                                            label: `${b.accountName} (${b.bankName})`,
+                                        }))}
                                         value={payBankAccountId}
                                         onChange={(e) => setPayBankAccountId(e.target.value)}
-                                        className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
-                                    >
-                                        <option value="">Default Account</option>
-                                        {bankAccounts.map((b) => (
-                                            <option key={b._id} value={b._id}>
-                                                {b.accountName} ({b.bankName})
-                                            </option>
-                                        ))}
-                                    </select>
+                                    />
+                                )}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-700 mb-1">Card / Bank Name</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Visa / Sampath POS"
+                                            value={payBankName}
+                                            onChange={(e) => setPayBankName(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-700 mb-1">Auth Code / Last 4 Digits / Ref #</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. AUTH-4521 / ****1234"
+                                            value={payRef}
+                                            onChange={(e) => setPayRef(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                        />
+                                    </div>
                                 </div>
-                            )}
-                        </div>
-
-                        {payMethod === 'cheque' && (
-                            <div className="grid grid-cols-3 gap-2">
-                                <input
-                                    type="text"
-                                    placeholder="Cheque #"
-                                    value={payChequeNumber}
-                                    onChange={(e) => setPayChequeNumber(e.target.value)}
-                                    className="px-3 py-2 border rounded-lg text-sm"
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="Bank Name"
-                                    value={payBankName}
-                                    onChange={(e) => setPayBankName(e.target.value)}
-                                    className="px-3 py-2 border rounded-lg text-sm"
-                                />
-                                <input
-                                    type="date"
-                                    value={payChequeDate}
-                                    onChange={(e) => setPayChequeDate(e.target.value)}
-                                    className="px-3 py-2 border rounded-lg text-sm"
-                                />
                             </div>
                         )}
 
-                        {['card', 'bank_transfer'].includes(payMethod) && (
-                            <input
-                                type="text"
-                                placeholder="Transaction / Slip Reference #"
-                                value={payRef}
-                                onChange={(e) => setPayRef(e.target.value)}
-                                className="w-full px-3 py-2 border rounded-lg text-sm"
-                            />
+                        {payMethod === 'bank_transfer' && (
+                            <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-3">
+                                <p className="text-xs font-bold uppercase tracking-wider text-indigo-800">Bank Transfer Details</p>
+                                {bankAccounts.length > 0 && (
+                                    <Select
+                                        label="Deposit Bank Account"
+                                        placeholder="Select bank account..."
+                                        options={bankAccounts.map((b) => ({
+                                            value: b._id,
+                                            label: `${b.accountName} (${b.bankName})`,
+                                        }))}
+                                        value={payBankAccountId}
+                                        onChange={(e) => setPayBankAccountId(e.target.value)}
+                                    />
+                                )}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-700 mb-1">Sender Bank (optional)</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. BOC / HNB"
+                                            value={payBankName}
+                                            onChange={(e) => setPayBankName(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-700 mb-1">Transfer / Slip Reference #</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. TXN-984512"
+                                            value={payRef}
+                                            onChange={(e) => setPayRef(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
                         )}
 
-                        <input
-                            type="text"
-                            placeholder="Payment notes (optional)"
-                            value={payNotes}
-                            onChange={(e) => setPayNotes(e.target.value)}
-                            className="w-full px-3 py-2 border rounded-lg text-sm"
-                        />
+                        {payMethod === 'cheque' && (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 space-y-3">
+                                <p className="text-xs font-bold uppercase tracking-wider text-amber-800">Cheque Details</p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-700 mb-1">Cheque Number *</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="e.g. CHQ-482910"
+                                            value={payChequeNumber}
+                                            onChange={(e) => setPayChequeNumber(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-700 mb-1">Cheque Date *</label>
+                                        <input
+                                            type="date"
+                                            value={payChequeDate}
+                                            onChange={(e) => setPayChequeDate(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-700 mb-1">Bank &amp; Branch Name</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Commercial Bank - Main"
+                                            value={payBankName}
+                                            onChange={(e) => setPayBankName(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                        />
+                                    </div>
+                                    {bankAccounts.length > 0 && (
+                                        <Select
+                                            label="Deposit Account (optional)"
+                                            placeholder="Default Account"
+                                            options={bankAccounts.map((b) => ({
+                                                value: b._id,
+                                                label: `${b.accountName} (${b.bankName})`,
+                                            }))}
+                                            value={payBankAccountId}
+                                            onChange={(e) => setPayBankAccountId(e.target.value)}
+                                        />
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Payment Notes (optional)</label>
+                            <input
+                                type="text"
+                                placeholder="Any additional notes..."
+                                value={payNotes}
+                                onChange={(e) => setPayNotes(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                            />
+                        </div>
 
                         <div className="flex justify-end gap-2 pt-3 border-t">
                             <Button variant="outline" onClick={() => setPayInvoice(null)}>Cancel</Button>

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, Wrench } from 'lucide-react';
+import { Eye, Wrench, X } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
+import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
@@ -54,6 +55,17 @@ export default function RepairsPage() {
                             ]}
                             value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))} />
                     </div>
+                    {filters.status && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFilters({ status: '', page: 1, limit: 15 })}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
                 {isLoading ? <div className="py-16 text-center text-gray-500">Loading...</div>
                     : repairs.length === 0 ? <EmptyState icon={Wrench} title="No repairs" description="Repairs are created when returns have disposition 'repair'" />

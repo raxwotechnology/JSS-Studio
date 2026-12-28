@@ -12,6 +12,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import api from '../api/axios';
 
 const fmt = (n) =>
@@ -136,11 +137,124 @@ export default function EmployeePortalPage() {
     const hasProfile = todayRes?.hasEmployeeProfile !== false;
     const openBreak = (today?.breakTimes || []).some((b) => b.startTime && !b.endTime);
 
+    const myAttendance = myAttRes?.data || [];
+    const myLeaveQuotas = Object.entries(myLeaveBalRes?.data?.quotas || {});
+    const myAdvances = myAdvRes?.data || [];
+    const myLoans = myLoansRes?.data || [];
+    const myOvertime = myOtRes?.data || [];
+    const myPayslips = myPayslipsRes?.data || [];
+
+    const exportConfig = (() => {
+        if (tab === 'leaves') {
+            return {
+                title: 'My Leave Balances Report',
+                subtitle: `Policy: ${myLeaveBalRes?.data?.policyName || 'Standard'}`,
+                filename: 'my-leave-balances',
+                summary: [{ label: 'Leave Types', value: myLeaveQuotas.length }],
+                sections: [{
+                    title: 'Leave Balances',
+                    headers: ['Leave Type', 'Quota (Days)', 'Used (Days)', 'Remaining (Days)'],
+                    rows: myLeaveQuotas.map(([type, quota]) => {
+                        const used = myLeaveBalRes?.data?.used?.[type] || 0;
+                        return [type.replace('_', ' '), quota, used, Math.max(0, quota - used)];
+                    }),
+                }],
+                disabled: myLeaveQuotas.length === 0,
+            };
+        }
+        if (tab === 'requests') {
+            return {
+                title: 'My Loans, Advances & Overtime Report',
+                subtitle: 'Employee Self-Service Summary',
+                filename: 'my-requests-report',
+                summary: [
+                    { label: 'Advances', value: myAdvances.length },
+                    { label: 'Loans', value: myLoans.length },
+                    { label: 'Overtime', value: myOvertime.length },
+                ],
+                sections: [
+                    ...(myAdvances.length ? [{
+                        title: 'My Advances',
+                        headers: ['Period', 'Amount (LKR)', 'Reason', 'Status'],
+                        rows: myAdvances.map((a) => [`${a.deductMonth}/${a.deductYear}`, Number(a.amount || 0).toFixed(2), a.reason || '', a.status || '']),
+                    }] : []),
+                    ...(myLoans.length ? [{
+                        title: 'My Loans',
+                        headers: ['Amount (LKR)', 'Remaining (LKR)', 'Monthly Inst. (LKR)', 'Status'],
+                        rows: myLoans.map((l) => [Number(l.amount || 0).toFixed(2), Number(l.remainingBalance || 0).toFixed(2), Number(l.monthlyInstallment || 0).toFixed(2), l.status || '']),
+                    }] : []),
+                    ...(myOvertime.length ? [{
+                        title: 'My Overtime',
+                        headers: ['Date', 'Hours', 'Reason', 'Status'],
+                        rows: myOvertime.map((o) => [o.date ? new Date(o.date).toLocaleDateString('en-LK') : '', o.hours || 0, o.reason || '', o.status || '']),
+                    }] : []),
+                ],
+                disabled: myAdvances.length === 0 && myLoans.length === 0 && myOvertime.length === 0,
+            };
+        }
+        if (tab === 'payslips') {
+            return {
+                title: 'My Payslips Report',
+                subtitle: 'Salary History Summary',
+                filename: 'my-payslips-report',
+                summary: [
+                    { label: 'Payslips', value: myPayslips.length },
+                    { label: 'Total Net Pay', value: fmt(myPayslips.reduce((s, p) => s + Number(p.netPay || 0), 0)) },
+                ],
+                sections: [{
+                    title: 'My Payslips',
+                    headers: ['Period', 'Payroll #', 'Gross (LKR)', 'Deductions (LKR)', 'Net Pay (LKR)'],
+                    rows: myPayslips.map((ps) => [
+                        `${monthNames[ps.periodMonth - 1]} ${ps.periodYear}`,
+                        ps.payrollNumber || '',
+                        Number(ps.grossEarnings || 0).toFixed(2),
+                        Number(ps.totalDeductions || 0).toFixed(2),
+                        Number(ps.netPay || 0).toFixed(2),
+                    ]),
+                }],
+                disabled: myPayslips.length === 0,
+            };
+        }
+        return {
+            title: 'My Attendance Report',
+            subtitle: 'Employee Self-Service Attendance History',
+            filename: 'my-attendance-report',
+            summary: [
+                { label: 'Records', value: myAttendance.length },
+                { label: 'Total Worked (hrs)', value: (myAttendance.reduce((s, a) => s + Number(a.totalWorkedMinutes || 0), 0) / 60).toFixed(2) },
+            ],
+            sections: [{
+                title: 'My Attendance',
+                headers: ['Date', 'Clock In', 'Clock Out', 'Break (min)', 'Worked (hrs)', 'Status'],
+                rows: myAttendance.map((a) => [
+                    a.date ? new Date(a.date).toLocaleDateString('en-LK') : '',
+                    a.checkInTime ? new Date(a.checkInTime).toLocaleTimeString('en-LK') : '—',
+                    a.checkOutTime ? new Date(a.checkOutTime).toLocaleTimeString('en-LK') : '—',
+                    a.breakMinutes || 0,
+                    ((a.totalWorkedMinutes || 0) / 60).toFixed(2),
+                    a.status || '',
+                ]),
+            }],
+            disabled: myAttendance.length === 0,
+        };
+    })();
+
     return (
         <div className="space-y-6">
             <PageHeader
                 title="Employee Self-Service Portal"
                 description="Clock in/out, track breaks, check leave balances, request loans/advances/OT, and download payslips"
+                actions={
+                    <ReportExportButtons
+                        title={exportConfig.title}
+                        subtitle={exportConfig.subtitle}
+                        filename={exportConfig.filename}
+                        summary={exportConfig.summary}
+                        sections={exportConfig.sections}
+                        orientation="landscape"
+                        disabled={exportConfig.disabled}
+                    />
+                }
             />
 
             {!hasProfile && (
@@ -277,15 +391,21 @@ export default function EmployeePortalPage() {
                             <Plus size={14} className="mr-1" /> Apply Leave
                         </Button>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                        {Object.entries(myLeaveBalRes?.data?.quotas || {}).map(([type, quota]) => {
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                        {Object.entries(myLeaveBalRes?.data?.quotas || {}).map(([type, quota], idx) => {
                             const used = myLeaveBalRes?.data?.used?.[type] || 0;
+                            const colors = [
+                                'bg-blue-50 text-blue-700 border-blue-200',
+                                'bg-green-50 text-green-700 border-green-200',
+                                'bg-yellow-50 text-yellow-700 border-yellow-200',
+                                'bg-indigo-50 text-indigo-700 border-indigo-200',
+                            ];
                             return (
-                                <Card key={type} className="p-4">
-                                    <p className="text-xs uppercase font-bold text-gray-400">{type.replace('_', ' ')}</p>
-                                    <p className="text-2xl font-black text-gray-900 mt-1">{Math.max(0, quota - used)} <span className="text-xs font-normal text-gray-500">/ {quota}</span></p>
-                                    <p className="text-xs text-gray-500 mt-1">Used: {used} day(s)</p>
-                                </Card>
+                                <div key={type} className={`border rounded-lg p-3.5 min-w-0 ${colors[idx % colors.length]}`}>
+                                    <p className="text-xs font-medium capitalize">{type.replace('_', ' ')}</p>
+                                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5">{Math.max(0, quota - used)} <span className="text-xs font-medium opacity-75">/ {quota}</span></p>
+                                    <p className="text-xs opacity-75 mt-0.5">Used: {used} day(s)</p>
+                                </div>
                             );
                         })}
                     </div>

@@ -28,7 +28,6 @@ const menuItems = [
             { label: 'Customers', path: '/customers', moduleKey: 'customers' },
             { label: 'Suppliers', path: '/suppliers', moduleKey: 'suppliers' },
             { label: 'Staff / Users', path: '/users', adminOnly: true },
-            { label: 'User Roles', path: '/roles', adminOnly: true },
         ],
     },
     {
@@ -85,10 +84,12 @@ const menuItems = [
         moduleKey: 'finance',
         icon: Landmark,
         children: [
+            { label: 'Finance Overview', path: '/finance-overview' },
             { label: 'Bank Accounts', path: '/bank-accounts' },
             { label: 'Expenses', path: '/expenses' },
             { label: 'Cheque Registry', path: '/cheques' },
             { label: 'Credit Payments', path: '/credit-notes' },
+            { label: 'Financial Reports', path: '/reports/financial' },
         ],
     },
     {
@@ -115,16 +116,13 @@ const menuItems = [
             { label: 'Designations', path: '/designations' },
             { label: 'Shifts', path: '/shifts' },
             { label: 'Attendance', path: '/attendance' },
-            { label: 'Attendance Policies', path: '/attendance-policies' },
             { label: 'Leave Requests', path: '/leaves' },
-            { label: 'Leave Policies', path: '/leave-policies' },
             { label: 'Holidays', path: '/holidays' },
             { label: 'Salary Structures', path: '/salary-structures' },
             { label: 'Loans', path: '/loans' },
             { label: 'Salary Advances', path: '/advances' },
             { label: 'EPF / ETF', path: '/epf-etf' },
             { label: 'Payroll Management', path: '/payroll' },
-            { label: 'Payroll Payments', path: '/payroll-payments' },
         ],
     },
     {

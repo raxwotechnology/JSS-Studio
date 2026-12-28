@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Check, X, Banknote } from 'lucide-react';
+import { Plus, Check, X, Banknote, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import PageHeader from '../components/ui/PageHeader';
@@ -42,6 +42,7 @@ export default function AdvancesPage() {
     const now = new Date();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [statusFilter, setStatusFilter] = useState('');
+    const [searchQuery, setSearchQuery] = useState('');
     const [form, setForm] = useState({
         employeeId: '',
         amount: '',
@@ -62,7 +63,19 @@ export default function AdvancesPage() {
     }));
 
     const allAdvances = advRes?.data || [];
-    const advances = statusFilter ? allAdvances.filter((a) => a.status === statusFilter) : allAdvances;
+    const advances = allAdvances.filter((a) => {
+        if (statusFilter && a.status !== statusFilter) return false;
+        const q = searchQuery.trim().toLowerCase();
+        if (q) {
+            const name = `${a.employeeId?.firstName || ''} ${a.employeeId?.lastName || ''}`.toLowerCase();
+            const code = (a.employeeId?.employeeCode || '').toLowerCase();
+            const reason = (a.reason || '').toLowerCase();
+            const period = `${MONTHS[a.deductMonth - 1]?.label || ''} ${a.deductYear || ''}`.toLowerCase();
+            if (!name.includes(q) && !code.includes(q) && !reason.includes(q) && !period.includes(q)) return false;
+        }
+        return true;
+    });
+    const hasFilters = Boolean(searchQuery.trim() || statusFilter);
 
     const createMut = useMutation({
         mutationFn: async (payload) => (await api.post('/hr/advances', payload)).data,
@@ -157,46 +170,72 @@ export default function AdvancesPage() {
                 }
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Pending Approval</p>
-                    <p className="text-2xl font-black text-amber-600 mt-1">{fmt(pendingAmount)}</p>
-                    <p className="text-xs text-gray-500 mt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                <div className="border rounded-lg p-3.5 bg-yellow-50 text-yellow-700 border-yellow-200 min-w-0">
+                    <p className="text-xs font-medium">Pending Approval</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{fmt(pendingAmount)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">
                         {allAdvances.filter((a) => a.status === 'pending').length} request(s)
                     </p>
-                </Card>
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Queued for Payroll Deduction</p>
-                    <p className="text-2xl font-black text-[#0F2744] mt-1">{fmt(toDeductAmount)}</p>
-                    <p className="text-xs text-gray-500 mt-1">
+                </div>
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 min-w-0">
+                    <p className="text-xs font-medium">Queued for Payroll Deduction</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{fmt(toDeductAmount)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">
                         {allAdvances.filter((a) => a.status === 'approved').length} approved
                     </p>
-                </Card>
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total Deducted</p>
-                    <p className="text-2xl font-black text-emerald-700 mt-1">{fmt(deductedAmount)}</p>
-                    <p className="text-xs text-gray-500 mt-1">
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Total Deducted</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{fmt(deductedAmount)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">
                         {allAdvances.filter((a) => a.status === 'deducted').length} settled via payroll
                     </p>
-                </Card>
+                </div>
             </div>
 
             <Card>
-                <div className="p-4 border-b flex flex-wrap gap-3 items-center justify-between">
-                    <div className="w-48">
-                        <Select
-                            placeholder="All Statuses"
-                            options={[
-                                { value: 'pending', label: 'Pending' },
-                                { value: 'approved', label: 'Approved (Pending Payroll)' },
-                                { value: 'deducted', label: 'Deducted' },
-                                { value: 'rejected', label: 'Rejected' },
-                            ]}
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                        />
+                <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3 items-center justify-between">
+                    <div className="flex flex-wrap gap-3 items-center flex-1 min-w-[240px]">
+                        <div className="relative flex-1 min-w-[200px] max-w-md">
+                            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                                type="text"
+                                placeholder="Search by employee, code, reason, period..."
+                                className="w-full h-[40px] pl-9 pr-3 border border-gray-300 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                            />
+                        </div>
+                        <div className="w-48">
+                            <Select
+                                placeholder="All Statuses"
+                                selectClassName="h-[40px] text-[13px] py-2"
+                                options={[
+                                    { value: 'pending', label: 'Pending' },
+                                    { value: 'approved', label: 'Approved (Pending Payroll)' },
+                                    { value: 'deducted', label: 'Deducted' },
+                                    { value: 'rejected', label: 'Rejected' },
+                                ]}
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value)}
+                            />
+                        </div>
+                        {hasFilters && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-[40px] text-[13px]"
+                                onClick={() => {
+                                    setSearchQuery('');
+                                    setStatusFilter('');
+                                }}
+                            >
+                                <X size={14} className="mr-1" /> Reset
+                            </Button>
+                        )}
                     </div>
-                    <span className="text-xs text-gray-500">{advances.length} advance(s)</span>
+                    <span className="text-xs text-gray-500 whitespace-nowrap">{advances.length} advance(s)</span>
                 </div>
 
                 {isLoading ? (
@@ -227,7 +266,7 @@ export default function AdvancesPage() {
                                             <p className="font-semibold text-gray-900">
                                                 {a.employeeId?.firstName} {a.employeeId?.lastName}
                                             </p>
-                                            <p className="text-xs text-gray-500 font-mono">{a.employeeId?.employeeCode}</p>
+                                            <p className="text-xs text-gray-500 tabular-nums">{a.employeeId?.employeeCode}</p>
                                         </td>
                                         <td className="px-4 py-3 text-right font-bold text-gray-900">{fmt(a.amount)}</td>
                                         <td className="px-4 py-3 text-center text-xs font-medium text-gray-700">

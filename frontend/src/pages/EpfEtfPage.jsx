@@ -1,13 +1,12 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ShieldCheck } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
-import EmptyState from '../components/ui/EmptyState';
 import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { payrollApi } from '../features/hr/hrApi';
 
@@ -30,6 +29,7 @@ const fmt = (n) =>
 export default function EpfEtfPage() {
     const [year, setYear] = useState(new Date().getFullYear());
     const [month, setMonth] = useState('');
+    const [searchQuery, setSearchQuery] = useState('');
 
     const { data, isLoading } = useQuery({
         queryKey: ['epf-etf', year, month],
@@ -37,7 +37,24 @@ export default function EpfEtfPage() {
     });
 
     const summary = data?.data?.summary || {};
-    const entries = data?.data?.entries || [];
+    const allEntries = data?.data?.entries || [];
+
+    const entries = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return allEntries;
+        return allEntries.filter((e) => {
+            const period = `${getMonthLabel(e.periodMonth)} ${e.periodYear}`.toLowerCase();
+            return (
+                e.employeeName?.toLowerCase().includes(q) ||
+                e.employeeCode?.toLowerCase().includes(q) ||
+                e.epfNumber?.toLowerCase().includes(q) ||
+                e.payrollStatus?.toLowerCase().includes(q) ||
+                period.includes(q)
+            );
+        });
+    }, [allEntries, searchQuery]);
+
+    const hasFilters = Boolean(searchQuery.trim() || month);
 
     const monthLabel = month ? getMonthLabel(month) : 'All Months';
     const exportSummary = [
@@ -48,7 +65,7 @@ export default function EpfEtfPage() {
     ];
     const exportHeaders = [
         'Period', 'Emp Code', 'Employee Name', 'EPF #', 'Gross (LKR)',
-        'EPF Emp 8% (LKR)', 'EPF Empr 12% (LKR)', 'Total EPF (LKR)', 'ETF 3% (LKR)', 'Status',
+        'EPF Emp 8% (LKR)', 'EPF Empr 12% (LKR)', 'Total EPF 20% (LKR)', 'ETF 3% (LKR)', 'Status',
     ];
     const exportRows = entries.map((e) => [
         `${getMonthLabel(e.periodMonth, true)} ${e.periodYear}`,
@@ -82,35 +99,48 @@ export default function EpfEtfPage() {
                 }
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <Card className="p-4 flex flex-col justify-between border-t-2 border-t-slate-400">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">EPF Employee (8%)</p>
-                    <p className="text-xl font-black text-gray-900 mt-1.5 tabular-nums">{fmt(summary.totalEpfEmployee)}</p>
-                    <p className="text-[11px] text-gray-500 mt-1">Employee deduction</p>
-                </Card>
-                <Card className="p-4 flex flex-col justify-between border-t-2 border-t-slate-500">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">EPF Employer (12%)</p>
-                    <p className="text-xl font-black text-gray-900 mt-1.5 tabular-nums">{fmt(summary.totalEpfEmployer)}</p>
-                    <p className="text-[11px] text-gray-500 mt-1">Employer contribution</p>
-                </Card>
-                <Card className="p-4 flex flex-col justify-between border-t-2 border-t-[#0F2744]">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total EPF (20%)</p>
-                    <p className="text-xl font-black text-[#0F2744] mt-1.5 tabular-nums">{fmt(summary.totalEpf)}</p>
-                    <p className="text-[11px] text-gray-500 mt-1">Combined statutory EPF</p>
-                </Card>
-                <Card className="p-4 flex flex-col justify-between border-t-2 border-t-[#EA6A12]">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total ETF (3%)</p>
-                    <p className="text-xl font-black text-[#EA6A12] mt-1.5 tabular-nums">{fmt(summary.totalEtf)}</p>
-                    <p className="text-[11px] text-gray-500 mt-1">
-                        Grand Total: <strong className="text-gray-800">{fmt(summary.grandTotalPayable)}</strong>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">EPF Employee (8%)</p>
+                    <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate">{fmt(summary.totalEpfEmployee)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Employee deduction</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 min-w-0">
+                    <p className="text-xs font-medium">EPF Employer (12%)</p>
+                    <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate">{fmt(summary.totalEpfEmployer)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Employer contribution</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Total EPF (20%)</p>
+                    <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate">{fmt(summary.totalEpf)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Combined statutory EPF</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-orange-50 text-orange-700 border-orange-200 min-w-0">
+                    <p className="text-xs font-medium">Total ETF (3%)</p>
+                    <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate">{fmt(summary.totalEtf)}</p>
+                    <p className="text-xs opacity-75 mt-0.5 truncate">
+                        Grand Total: {fmt(summary.grandTotalPayable)}
                     </p>
-                </Card>
+                </div>
             </div>
 
             <Card>
                 <div className="p-4 border-b flex flex-wrap gap-3 items-end justify-between">
-                    <div className="flex flex-wrap gap-3 items-end">
-                        <div className="w-32">
+                    <div className="flex flex-wrap gap-3 items-end flex-1 min-w-[240px]">
+                        <div className="flex-1 min-w-[200px] max-w-md">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Search</label>
+                            <div className="relative">
+                                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                <input
+                                    type="text"
+                                    placeholder="Search by employee, code, EPF #, period..."
+                                    className="w-full h-[40px] pl-9 pr-3 border border-gray-300 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                        <div className="w-28">
                             <Input
                                 label="Year"
                                 type="number"
@@ -118,81 +148,105 @@ export default function EpfEtfPage() {
                                 onChange={(e) => setYear(Number(e.target.value) || new Date().getFullYear())}
                             />
                         </div>
-                        <div className="w-48">
+                        <div className="w-44">
                             <Select
                                 label="Month"
                                 placeholder="All Months"
+                                selectClassName="h-[40px] text-[13px] py-2"
                                 options={MONTHS}
                                 value={month}
                                 onChange={(e) => setMonth(e.target.value)}
                             />
                         </div>
-                        {month && (
+                        {hasFilters && (
                             <button
                                 type="button"
-                                onClick={() => setMonth('')}
-                                className="h-[42px] px-3 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                                onClick={() => {
+                                    setMonth('');
+                                    setSearchQuery('');
+                                }}
+                                className="h-[40px] px-3 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50 transition inline-flex items-center gap-1"
                             >
-                                Clear
+                                <X size={14} /> Clear
                             </button>
                         )}
                     </div>
-                    <p className="text-xs text-gray-500 pb-2">
+                    <p className="text-xs text-gray-500 pb-2 whitespace-nowrap">
                         {entries.length} record{entries.length === 1 ? '' : 's'}
                     </p>
                 </div>
 
-                {isLoading ? (
-                    <div className="py-12 text-center text-gray-500">Loading EPF/ETF records...</div>
-                ) : entries.length === 0 ? (
-                    <div className="py-4">
-                        <EmptyState
-                            icon={ShieldCheck}
-                            title={`No EPF/ETF contributions for ${month ? `${monthLabel} ` : ''}${year}`}
-                            description="Process a monthly payroll first to automatically calculate EPF (8%/12%) and ETF (3%)."
-                        />
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead className="bg-gray-50 border-b text-xs uppercase text-gray-500">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead className="bg-gray-50 border-b text-xs uppercase text-gray-600">
+                            <tr>
+                                <th className="px-4 py-3 text-left whitespace-nowrap">Period</th>
+                                <th className="px-4 py-3 text-left whitespace-nowrap">Employee</th>
+                                <th className="px-4 py-3 text-left whitespace-nowrap">EPF #</th>
+                                <th className="px-4 py-3 text-right whitespace-nowrap">Gross</th>
+                                <th className="px-4 py-3 text-right whitespace-nowrap text-blue-700 bg-blue-50/50">EPF Emp (8%)</th>
+                                <th className="px-4 py-3 text-right whitespace-nowrap text-indigo-700 bg-indigo-50/50">EPF Empr (12%)</th>
+                                <th className="px-4 py-3 text-right whitespace-nowrap text-green-700 bg-green-50/50">Total EPF (20%)</th>
+                                <th className="px-4 py-3 text-right whitespace-nowrap text-orange-700 bg-orange-50/50">ETF (3%)</th>
+                                <th className="px-4 py-3 text-center whitespace-nowrap">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                            {isLoading ? (
                                 <tr>
-                                    <th className="px-4 py-3 text-left">Period</th>
-                                    <th className="px-4 py-3 text-left">Employee</th>
-                                    <th className="px-4 py-3 text-left">EPF #</th>
-                                    <th className="px-4 py-3 text-right">Gross</th>
-                                    <th className="px-4 py-3 text-right">EPF Emp (8%)</th>
-                                    <th className="px-4 py-3 text-right">EPF Empr (12%)</th>
-                                    <th className="px-4 py-3 text-right">Total EPF</th>
-                                    <th className="px-4 py-3 text-right">ETF (3%)</th>
-                                    <th className="px-4 py-3 text-center">Status</th>
+                                    <td colSpan={9} className="px-4 py-12 text-center text-gray-500">
+                                        Loading EPF/ETF records...
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody className="divide-y">
-                                {entries.map((e, idx) => (
+                            ) : entries.length === 0 ? (
+                                <tr>
+                                    <td colSpan={9} className="px-4 py-12 text-center text-gray-500">
+                                        <p className="font-medium text-gray-700">
+                                            No EPF/ETF contributions for {month ? `${monthLabel} ` : ''}{year}
+                                        </p>
+                                        <p className="text-xs text-gray-500 mt-1">
+                                            Process a monthly payroll first to automatically calculate EPF (8% / 12%) and ETF (3%).
+                                        </p>
+                                    </td>
+                                </tr>
+                            ) : (
+                                entries.map((e, idx) => (
                                     <tr key={`${e.payrollId}-${e.employeeId}-${idx}`} className="hover:bg-gray-50">
                                         <td className="px-4 py-3 text-xs whitespace-nowrap">
                                             {getMonthLabel(e.periodMonth, true)} {e.periodYear}
                                         </td>
                                         <td className="px-4 py-3">
-                                            <p className="font-semibold text-gray-900">{e.employeeName}</p>
-                                            <p className="text-xs text-gray-500 font-mono">{e.employeeCode}</p>
+                                            <p className="font-semibold text-gray-900 whitespace-nowrap">{e.employeeName}</p>
+                                            <p className="text-xs text-gray-500 tabular-nums">{e.employeeCode}</p>
                                         </td>
-                                        <td className="px-4 py-3 font-mono text-xs text-gray-600">{e.epfNumber}</td>
-                                        <td className="px-4 py-3 text-right">{fmt(e.grossEarnings)}</td>
-                                        <td className="px-4 py-3 text-right">{fmt(e.epfEmployee)}</td>
-                                        <td className="px-4 py-3 text-right">{fmt(e.epfEmployer)}</td>
-                                        <td className="px-4 py-3 text-right font-bold text-[#0F2744]">{fmt(e.totalEpf)}</td>
-                                        <td className="px-4 py-3 text-right font-bold text-[#EA6A12]">{fmt(e.etf)}</td>
-                                        <td className="px-4 py-3 text-center">
+                                        <td className="px-4 py-3 text-xs text-gray-600 tabular-nums whitespace-nowrap">{e.epfNumber}</td>
+                                        <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{fmt(e.grossEarnings)}</td>
+                                        <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-blue-700 bg-blue-50/20 font-medium">{fmt(e.epfEmployee)}</td>
+                                        <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-indigo-700 bg-indigo-50/20 font-medium">{fmt(e.epfEmployer)}</td>
+                                        <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap text-green-700 bg-green-50/20">{fmt(e.totalEpf)}</td>
+                                        <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap text-orange-700 bg-orange-50/20">{fmt(e.etf)}</td>
+                                        <td className="px-4 py-3 text-center whitespace-nowrap">
                                             <Badge variant={e.payrollStatus === 'paid' ? 'success' : 'info'}>{e.payrollStatus}</Badge>
                                         </td>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
+                                ))
+                            )}
+                        </tbody>
+                        {entries.length > 0 && (
+                            <tfoot className="bg-gray-50 border-t-2 font-bold text-sm">
+                                <tr>
+                                    <td colSpan={3} className="px-4 py-3 text-gray-700">Total</td>
+                                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{fmt(summary.totalGross)}</td>
+                                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-blue-700">{fmt(summary.totalEpfEmployee)}</td>
+                                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-indigo-700">{fmt(summary.totalEpfEmployer)}</td>
+                                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-green-700">{fmt(summary.totalEpf)}</td>
+                                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-orange-700">{fmt(summary.totalEtf)}</td>
+                                    <td className="px-4 py-3" />
+                                </tr>
+                            </tfoot>
+                        )}
+                    </table>
+                </div>
             </Card>
         </div>
     );

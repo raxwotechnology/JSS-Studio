@@ -68,13 +68,23 @@ export const getSmsConfig = async () => {
         // Sender ID is case-sensitive and must match an approved ID on the SMSlenz account
         senderId: (env.senderId || settings?.smsSenderId || FALLBACK_SMS_CONFIG.senderId).trim(),
         companyName: settings?.companyName || 'New Gunasinghe Hardware',
+        smsInvoiceTemplate: settings?.smsInvoiceTemplate || '',
+        smsPaymentTemplate: settings?.smsPaymentTemplate || '',
     };
 };
+
+const renderTemplate = (template, vars = {}) =>
+    String(template || '')
+        .replace(/\{(\w+)\}/g, (_, key) => (vars[key] !== undefined && vars[key] !== null ? String(vars[key]) : ''))
+        .split('\n')
+        .filter((line) => !/^(Discount:\s*Rs\.\s*0\.00|View Bill:\s*|Invoice:\s*|Items:\s*)$/i.test(line.trim()))
+        .join('\n')
+        .trim();
 
 /**
  * Build concise SMS receipt body with digital bill link
  */
-export const buildInvoiceSmsMessage = ({ invoice, companyName, billUrl }) => {
+export const buildInvoiceSmsMessage = ({ invoice, companyName, billUrl, customTemplate = '' }) => {
     const fmt = (n) =>
         new Intl.NumberFormat('en-LK', {
             minimumFractionDigits: 2,
@@ -95,8 +105,20 @@ export const buildInvoiceSmsMessage = ({ invoice, companyName, billUrl }) => {
         .map((it) => `${it.productName} x${it.quantity}`)
         .join(', ');
     const moreCount = items.length > 3 ? ` +${items.length - 3} more` : '';
-
     const discount = (invoice.totalDiscount || 0) + (invoice.orderDiscount?.amount || 0);
+
+    if (customTemplate && customTemplate.trim()) {
+        return renderTemplate(customTemplate, {
+            companyName: companyName || 'New Gunasinghe Hardware',
+            customerName: invoice.customerSnapshot?.name || 'Customer',
+            invoiceNumber: invoice.invoiceNumber || '',
+            date: dateStr,
+            items: `${previewItems}${moreCount}`.trim(),
+            discount: fmt(discount),
+            total: fmt(invoice.grandTotal),
+            billUrl: billUrl || '',
+        });
+    }
 
     const lines = [
         companyName || 'New Gunasinghe Hardware',
@@ -238,6 +260,7 @@ export const sendInvoiceSms = async ({ invoice, phone, contactName, frontendBase
         invoice,
         companyName: config.companyName,
         billUrl,
+        customTemplate: config.smsInvoiceTemplate,
     });
 
     const smsResult = await sendSms({
@@ -287,19 +310,29 @@ export const sendPaymentSms = async ({ payment, invoice, customer, phone, fronte
             maximumFractionDigits: 2,
         }).format(n || 0);
 
-    const lines = [
-        config.companyName || 'New Gunasinghe Hardware',
-        `Payment Receipt: ${payment.paymentNumber}`,
-        ...(invoice?.invoiceNumber ? [`Invoice: ${invoice.invoiceNumber}`] : []),
-        `Paid Now: Rs. ${fmt(payment.amount)}`,
-        ...(invoice ? [`Balance Due: Rs. ${fmt(invoice.balanceDue || 0)}`] : []),
-        ...(billUrl ? [`View Bill: ${billUrl}`] : []),
-        'Thank you for your payment!',
-    ];
+    const message = config.smsPaymentTemplate?.trim()
+        ? renderTemplate(config.smsPaymentTemplate, {
+              companyName: config.companyName || 'New Gunasinghe Hardware',
+              customerName: customer?.displayName || payment.partyName || 'Customer',
+              paymentNumber: payment.paymentNumber || '',
+              invoiceNumber: invoice?.invoiceNumber || '',
+              amount: fmt(payment.amount),
+              balanceDue: fmt(invoice?.balanceDue || 0),
+              billUrl: billUrl || '',
+          })
+        : [
+              config.companyName || 'New Gunasinghe Hardware',
+              `Payment Receipt: ${payment.paymentNumber}`,
+              ...(invoice?.invoiceNumber ? [`Invoice: ${invoice.invoiceNumber}`] : []),
+              `Paid Now: Rs. ${fmt(payment.amount)}`,
+              ...(invoice ? [`Balance Due: Rs. ${fmt(invoice.balanceDue || 0)}`] : []),
+              ...(billUrl ? [`View Bill: ${billUrl}`] : []),
+              'Thank you for your payment!',
+          ].join('\n');
 
     const smsResult = await sendSms({
         contact: targetPhone,
-        message: lines.join('\n'),
+        message,
         contactName: customer?.displayName || payment.partyName || 'Customer',
     });
 

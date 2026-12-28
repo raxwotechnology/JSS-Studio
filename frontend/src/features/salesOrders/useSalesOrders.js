@@ -31,6 +31,19 @@ export const useCreateSalesOrder = () => {
     });
 };
 
+export const useUpdateSalesOrder = () => {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, data }) => salesOrdersApi.update(id, data),
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ['salesOrders'] });
+            qc.invalidateQueries({ queryKey: ['salesOrder'] });
+            toast.success('Order updated');
+        },
+        onError: (err) => toast.error(err.response?.data?.message || 'Failed to update order'),
+    });
+};
+
 export const useChangeOrderStatus = () => {
     const qc = useQueryClient();
     return useMutation({

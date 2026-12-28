@@ -75,19 +75,22 @@ export default function PayrollPaymentsPage() {
                 }
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total Disbursed</p>
-                    <p className="text-2xl font-black text-emerald-700 mt-1">{fmt(summary.totalPaid)}</p>
-                </Card>
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Paid Payroll Runs</p>
-                    <p className="text-2xl font-black text-gray-900 mt-1">{summary.totalPayrolls || 0}</p>
-                </Card>
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Employee Payslips Paid</p>
-                    <p className="text-2xl font-black text-[#0F2744] mt-1">{summary.totalEmployeesPaid || 0}</p>
-                </Card>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Total Disbursed</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{fmt(summary.totalPaid)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Salary payments</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Paid Payroll Runs</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{summary.totalPayrolls || 0}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Completed runs</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 min-w-0">
+                    <p className="text-xs font-medium">Employee Payslips Paid</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{summary.totalEmployeesPaid || 0}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Total payslips</p>
+                </div>
             </div>
 
             <Card>

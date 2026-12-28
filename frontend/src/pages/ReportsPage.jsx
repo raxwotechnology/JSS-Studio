@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    TrendingUp, Package, Factory, RotateCcw, DollarSign, Users, ArrowRight, FileText, Loader2,
+    TrendingUp, Package, Factory, RotateCcw, DollarSign, Users, ArrowRight, FileText, FileSpreadsheet, Loader2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import { useCompanySettings } from '../features/settings/useSettings';
-import { downloadQuickReportPdf } from '../features/reports/quickPdfExport';
+import { downloadQuickReportPdf, downloadQuickReportExcel } from '../features/reports/quickPdfExport';
 
 const reportGroups = [
     {
@@ -74,7 +74,7 @@ export default function ReportsPage() {
         new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
     );
     const [endDate, setEndDate] = useState(now.toISOString().slice(0, 10));
-    const [downloadingKey, setDownloadingKey] = useState(null);
+    const [downloading, setDownloading] = useState(null); // { key, type: 'pdf' | 'excel' }
 
     const s = settingsRes?.data || {};
     const company = {
@@ -84,17 +84,22 @@ export default function ReportsPage() {
         email: s.email || 'gunasinghehardware@gmail.com',
     };
 
-    const handleDownloadPdf = async (e, report) => {
+    const handleDownload = async (e, report, type) => {
         e.stopPropagation();
-        if (downloadingKey) return;
-        setDownloadingKey(report.key);
+        if (downloading) return;
+        setDownloading({ key: report.key, type });
         try {
-            await downloadQuickReportPdf(report.key, { startDate, endDate, company });
-            toast.success(`${report.title} PDF downloaded`);
+            if (type === 'excel') {
+                await downloadQuickReportExcel(report.key, { startDate, endDate, company });
+                toast.success(`${report.title} Excel downloaded`);
+            } else {
+                await downloadQuickReportPdf(report.key, { startDate, endDate, company });
+                toast.success(`${report.title} PDF downloaded`);
+            }
         } catch (err) {
             toast.error(err?.response?.data?.message || err?.message || `Failed to export ${report.title}`);
         } finally {
-            setDownloadingKey(null);
+            setDownloading(null);
         }
     };
 
@@ -102,10 +107,10 @@ export default function ReportsPage() {
         <div className="space-y-5">
             <PageHeader
                 title="Reports & Analytics"
-                description="Business intelligence for your operations — open any report or download PDF directly"
+                description="Business intelligence for your operations — open any report or download Excel / PDF directly"
                 actions={
                     <div className="flex flex-wrap items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-xs">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">PDF Period:</span>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Report Period:</span>
                         <input
                             type="date"
                             value={startDate}
@@ -129,7 +134,8 @@ export default function ReportsPage() {
                         <h3 className="text-sm font-bold text-gray-800 mb-3">{group.category}</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {group.reports.map((r) => {
-                                const isDownloading = downloadingKey === r.key;
+                                const isDownloadingPdf = downloading?.key === r.key && downloading?.type === 'pdf';
+                                const isDownloadingExcel = downloading?.key === r.key && downloading?.type === 'excel';
                                 return (
                                     <Card
                                         key={r.title}
@@ -149,20 +155,42 @@ export default function ReportsPage() {
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center justify-end pt-2 border-t border-gray-100">
+                                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
                                             <button
                                                 type="button"
-                                                disabled={!!downloadingKey}
-                                                onClick={(e) => handleDownloadPdf(e, r)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F2744] text-white hover:bg-[#16365e] disabled:opacity-60 transition cursor-pointer"
+                                                disabled={!!downloading}
+                                                onClick={(e) => handleDownload(e, r, 'excel')}
+                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-60 ${
+                                                    isDownloadingExcel
+                                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                                        : 'bg-white text-gray-700 border-gray-300 hover:bg-emerald-600 hover:text-white hover:border-emerald-600'
+                                                }`}
+                                                title={`Download ${r.title} Excel`}
+                                            >
+                                                {isDownloadingExcel ? (
+                                                    <Loader2 size={13} className="animate-spin" />
+                                                ) : (
+                                                    <FileSpreadsheet size={13} />
+                                                )}
+                                                {isDownloadingExcel ? 'Exporting...' : 'Excel'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={!!downloading}
+                                                onClick={(e) => handleDownload(e, r, 'pdf')}
+                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-60 ${
+                                                    isDownloadingPdf
+                                                        ? 'bg-red-600 text-white border-red-600'
+                                                        : 'bg-white text-gray-700 border-gray-300 hover:bg-red-600 hover:text-white hover:border-red-600'
+                                                }`}
                                                 title={`Download ${r.title} PDF`}
                                             >
-                                                {isDownloading ? (
+                                                {isDownloadingPdf ? (
                                                     <Loader2 size={13} className="animate-spin" />
                                                 ) : (
                                                     <FileText size={13} />
                                                 )}
-                                                {isDownloading ? 'Exporting...' : 'Download PDF'}
+                                                {isDownloadingPdf ? 'Exporting...' : 'PDF'}
                                             </button>
                                         </div>
                                     </Card>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, X, Plus, Trash2, Shield, DollarSign, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -14,9 +14,17 @@ import api from '../api/axios';
 const fmt = (n) =>
     new Intl.NumberFormat('en-LK', { style: 'currency', currency: 'LKR', minimumFractionDigits: 2 }).format(n || 0);
 
+const VALID_TABS = ['loans', 'advances', 'overtime', 'att_policies', 'leave_policies'];
+
 export default function HrOperationsPage() {
     const qc = useQueryClient();
-    const [tab, setTab] = useState('loans');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const tabParam = searchParams.get('tab');
+    const tab = VALID_TABS.includes(tabParam) ? tabParam : 'loans';
+    const setTab = (next) => {
+        if (next === 'loans') setSearchParams({});
+        else setSearchParams({ tab: next });
+    };
 
     const { data: loansRes } = useQuery({ queryKey: ['hr-loans'], queryFn: async () => (await api.get('/hr/loans')).data });
     const { data: advRes } = useQuery({ queryKey: ['hr-advances'], queryFn: async () => (await api.get('/hr/advances')).data });

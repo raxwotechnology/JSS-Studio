@@ -69,6 +69,40 @@ export const createReturn = asyncHandler(async (req, res) => {
 });
 
 /**
+ * PUT /api/customer-returns/:id
+ */
+export const updateReturn = asyncHandler(async (req, res) => {
+    const ret = await CustomerReturn.findById(req.params.id);
+    if (!ret) {
+        res.status(404);
+        throw new Error('Customer return not found');
+    }
+
+    const { status, refundMethod, customerNotes, internalNotes, requestDate } = req.body;
+    const allowedStatuses = [
+        'draft', 'approved', 'awaiting_return',
+        'received', 'inspecting', 'processed',
+        'completed', 'rejected', 'cancelled',
+    ];
+    const allowedRefundMethods = ['pending', 'cash_refund', 'bank_refund', 'credit_note', 'invoice_adjustment', 'none'];
+
+    if (status && allowedStatuses.includes(status)) ret.status = status;
+    if (refundMethod && allowedRefundMethods.includes(refundMethod)) ret.refundMethod = refundMethod;
+    if (customerNotes !== undefined) ret.customerNotes = customerNotes;
+    if (internalNotes !== undefined) ret.internalNotes = internalNotes;
+    if (requestDate) ret.requestDate = new Date(requestDate);
+    ret.updatedBy = req.user._id;
+
+    await ret.save();
+
+    const populated = await CustomerReturn.findById(ret._id)
+        .populate('customerId', 'displayName customerCode')
+        .populate('items.productId', 'name productCode');
+
+    res.json({ success: true, data: populated });
+});
+
+/**
  * GET /api/customer-returns
  */
 export const getReturns = asyncHandler(async (req, res) => {
@@ -370,32 +404,36 @@ export const getEligibleOrders = asyncHandler(async (req, res) => {
         res.status(400); throw new Error('customerId required');
     }
 
-    // Get customer's orders that are physically delivered
+    // Get customer's orders that are physically delivered/invoiced/completed
     const orders = await SalesOrder.find({
         customerId,
         status: { $in: ['delivered', 'invoiced', 'completed'] },
         deletedAt: null,
     })
-        .select('orderNumber orderDate items grandTotal')
+        .select('orderNumber orderDate status items grandTotal')
         .populate('items.productId', 'name productCode')
         .sort({ orderDate: -1 });
 
     // Get all returns for these orders
     const orderIds = orders.map((o) => o._id);
     const returns = await CustomerReturn.find({
-        salesOrderId: { $in: orderIds },
+        $or: [
+            { salesOrderIds: { $in: orderIds } },
+            { 'items.salesOrderId': { $in: orderIds } },
+        ],
         status: { $nin: ['rejected', 'cancelled'] },
         deletedAt: null,
-    }).select('salesOrderId items');
+    }).select('salesOrderIds items');
 
     // Build a map: orderId → { productId → totalReturned }
     const returnedMap = new Map();
     returns.forEach((ret) => {
-        const orderId = ret.salesOrderId.toString();
-        if (!returnedMap.has(orderId)) returnedMap.set(orderId, new Map());
-        const productMap = returnedMap.get(orderId);
         ret.items.forEach((ri) => {
-            const pid = ri.productId.toString();
+            const oId = ri.salesOrderId?.toString?.() || ret.salesOrderIds?.[0]?.toString?.();
+            const pid = ri.productId?.toString?.();
+            if (!oId || !pid) return;
+            if (!returnedMap.has(oId)) returnedMap.set(oId, new Map());
+            const productMap = returnedMap.get(oId);
             productMap.set(pid, (productMap.get(pid) || 0) + (ri.quantityReturned || 0));
         });
     });
@@ -403,8 +441,10 @@ export const getEligibleOrders = asyncHandler(async (req, res) => {
     // Filter out orders where every item has been fully returned
     const eligibleOrders = orders.filter((order) => {
         const productMap = returnedMap.get(order._id.toString()) || new Map();
-        return order.items.some((item) => {
-            const returned = productMap.get(item.productId._id.toString()) || 0;
+        return (order.items || []).some((item) => {
+            const pid = (item.productId?._id || item.productId)?.toString?.();
+            if (!pid) return false;
+            const returned = productMap.get(pid) || 0;
             return returned < item.orderedQuantity;
         });
     });
@@ -412,8 +452,9 @@ export const getEligibleOrders = asyncHandler(async (req, res) => {
     // For each eligible order, attach remaining-returnable quantities so the UI knows
     const enriched = eligibleOrders.map((order) => {
         const productMap = returnedMap.get(order._id.toString()) || new Map();
-        const items = order.items.map((item) => {
-            const returned = productMap.get(item.productId._id.toString()) || 0;
+        const items = (order.items || []).map((item) => {
+            const pid = (item.productId?._id || item.productId)?.toString?.();
+            const returned = pid ? (productMap.get(pid) || 0) : 0;
             return {
                 ...item.toObject(),
                 alreadyReturnedQuantity: returned,

@@ -560,9 +560,11 @@ export const updateSalesOrder = asyncHandler(async (req, res) => {
     const order = await SalesOrder.findById(req.params.id);
     if (!order) { res.status(404); throw new Error('Sales order not found'); }
 
-    if (!['draft', 'pending_approval'].includes(order.status)) {
-        res.status(400);
-        throw new Error(`Cannot edit order with status '${order.status}'`);
+    const isDraftLike = ['draft', 'pending_approval'].includes(order.status);
+
+    // Prevent inadvertently resetting an already-processed order back to draft via form save
+    if (!isDraftLike && req.body.status && ['draft', 'pending_approval'].includes(req.body.status)) {
+        delete req.body.status;
     }
 
     // If items changed, re-enrich from products
@@ -761,14 +763,10 @@ export const deleteSalesOrder = asyncHandler(async (req, res) => {
     const order = await SalesOrder.findById(req.params.id);
     if (!order) { res.status(404); throw new Error('Sales order not found'); }
 
-    if (order.status !== 'draft') {
-        res.status(400); throw new Error('Only draft orders can be deleted. Cancel non-draft orders instead.');
-    }
-
     order.deletedAt = new Date();
     await order.save();
 
-    res.json({ success: true, message: 'Draft order deleted' });
+    res.json({ success: true, message: 'Sales order deleted' });
 });
 
 /**

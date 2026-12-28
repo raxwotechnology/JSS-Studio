@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
@@ -18,7 +18,7 @@ import api from '../api/axios';
 import { suppliersApi } from '../features/suppliers/suppliersApi';
 import { productsApi } from '../features/products/productsApi';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
-import { useCreatePurchaseOrder } from '../features/purchaseOrders/usePurchaseOrders';
+import { useCreatePurchaseOrder, useUpdatePurchaseOrder, usePurchaseOrder } from '../features/purchaseOrders/usePurchaseOrders';
 
 import { PackagePlus, Building2 } from 'lucide-react';
 import QuickCreateProductModal from '../features/products/QuickCreateProductModal';
@@ -26,7 +26,12 @@ import QuickCreateSupplierModal from '../features/suppliers/QuickCreateSupplierM
 
 export default function PurchaseOrderFormPage() {
     const navigate = useNavigate();
+    const { id } = useParams();
+    const isEdit = Boolean(id);
     const createMutation = useCreatePurchaseOrder();
+    const updateMutation = useUpdatePurchaseOrder();
+    const { data: existingPoData, isLoading: isLoadingPo } = usePurchaseOrder(id);
+    const isSaving = createMutation.isPending || updateMutation.isPending;
 
     const [supplierId, setSupplierId] = useState('');
     const [warehouseId, setWarehouseId] = useState('');
@@ -52,6 +57,47 @@ export default function PurchaseOrderFormPage() {
     const [isQuickProductOpen, setIsQuickProductOpen] = useState(false);
     const [quickProductLineIdx, setQuickProductLineIdx] = useState(null);
     const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false);
+    const [prefilledId, setPrefilledId] = useState(null);
+
+    useEffect(() => {
+        const po = existingPoData?.data;
+        if (!isEdit || !po || prefilledId === po._id) return;
+        setSupplierId(po.supplierId?._id || po.supplierId || '');
+        setWarehouseId(po.deliverTo?.warehouseId?._id || po.deliverTo?.warehouseId || '');
+        setExpectedDeliveryDate(
+            po.expectedDeliveryDate ? new Date(po.expectedDeliveryDate).toISOString().split('T')[0] : ''
+        );
+        setShippingCost(po.shippingCost ?? 0);
+        setOtherCharges(po.otherCharges ?? 0);
+        setShippingTerms(po.shippingTerms || '');
+        setNotes(po.notes || '');
+        setInternalNotes(po.internalNotes || '');
+        setPaymentMethod(po.paymentMethod || 'cash');
+        const pd = po.paymentDetails || {};
+        setBankAccountId(pd.bankAccountId?._id || pd.bankAccountId || '');
+        setBankName(pd.bankName || '');
+        setReferenceNumber(pd.referenceNumber || '');
+        setChequeNumber(pd.chequeNumber || '');
+        setChequeDate(
+            pd.chequeDate
+                ? new Date(pd.chequeDate).toISOString().split('T')[0]
+                : new Date().toISOString().split('T')[0]
+        );
+        setCreditDays(pd.creditDays ?? '');
+        setDueDate(pd.dueDate ? new Date(pd.dueDate).toISOString().split('T')[0] : '');
+        setPaidAmount(pd.paidAmount ?? '');
+        setItems(
+            (po.items || []).map((i) => ({
+                productId: i.productId?._id || i.productId || '',
+                orderedQuantity: i.orderedQuantity ?? 1,
+                unitPrice: i.unitPrice ?? 0,
+                discountPercent: i.discountPercent ?? 0,
+                taxRate: i.taxRate ?? 0,
+                taxable: i.taxable ?? true,
+            }))
+        );
+        setPrefilledId(po._id);
+    }, [isEdit, existingPoData, prefilledId]);
 
     const { data: suppliersData } = useQuery({
         queryKey: ['suppliers', 'active'],
@@ -136,7 +182,7 @@ export default function PurchaseOrderFormPage() {
                 : totals.grand;
 
         try {
-            const result = await createMutation.mutateAsync({
+            const payload = {
                 supplierId,
                 deliverTo: { warehouseId },
                 expectedDeliveryDate: expectedDeliveryDate || undefined,
@@ -170,15 +216,30 @@ export default function PurchaseOrderFormPage() {
                 })),
                 notes: notes || undefined,
                 internalNotes: internalNotes || undefined,
-                status: asDraft ? 'draft' : 'approved',
-            });
-            navigate(`/purchase-orders/${result.data._id}`);
+            };
+
+            if (isEdit) {
+                await updateMutation.mutateAsync({ id, data: payload });
+                navigate(`/purchase-orders/${id}`);
+            } else {
+                const result = await createMutation.mutateAsync({
+                    ...payload,
+                    status: asDraft ? 'draft' : 'approved',
+                });
+                navigate(`/purchase-orders/${result.data._id}`);
+            }
         } catch { }
     };
 
+    if (isEdit && isLoadingPo) {
+        return <div className="py-20 text-center text-gray-500">Loading purchase order...</div>;
+    }
+
     return (
         <div>
-            <PageHeader title="New Purchase Order" description="Order stock from a supplier"
+            <PageHeader
+                title={isEdit ? `Edit Purchase Order${existingPoData?.data?.poNumber ? ` — ${existingPoData.data.poNumber}` : ''}` : 'New Purchase Order'}
+                description={isEdit ? 'Update supplier order details and line items' : 'Order stock from a supplier'}
                 actions={<Button variant="outline" onClick={() => navigate('/purchase-orders')}>
                     <ArrowLeft size={16} className="mr-1.5" /> Back
                 </Button>} />
@@ -515,14 +576,23 @@ export default function PurchaseOrderFormPage() {
                         </div>
 
                         <div className="mt-6 space-y-2">
-                            <Button variant="primary" fullWidth onClick={() => submit(false)} loading={createMutation.isPending}
-                                disabled={!supplierId || !warehouseId || items.length === 0}>
-                                <Save size={16} className="mr-1.5" /> Create & Approve
-                            </Button>
-                            <Button variant="outline" fullWidth onClick={() => submit(true)} loading={createMutation.isPending}
-                                disabled={!supplierId || !warehouseId || items.length === 0}>
-                                Save as Draft
-                            </Button>
+                            {isEdit ? (
+                                <Button variant="primary" fullWidth onClick={() => submit(false)} loading={isSaving}
+                                    disabled={!supplierId || !warehouseId || items.length === 0}>
+                                    <Save size={16} className="mr-1.5" /> Save Changes
+                                </Button>
+                            ) : (
+                                <>
+                                    <Button variant="primary" fullWidth onClick={() => submit(false)} loading={isSaving}
+                                        disabled={!supplierId || !warehouseId || items.length === 0}>
+                                        <Save size={16} className="mr-1.5" /> Create &amp; Approve
+                                    </Button>
+                                    <Button variant="outline" fullWidth onClick={() => submit(true)} loading={isSaving}
+                                        disabled={!supplierId || !warehouseId || items.length === 0}>
+                                        Save as Draft
+                                    </Button>
+                                </>
+                            )}
                         </div>
                     </Card>
                 </div>

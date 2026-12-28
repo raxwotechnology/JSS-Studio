@@ -6,7 +6,7 @@ import {
     financialReportsApi,
     hrReportsApi,
 } from './reportsApi';
-import { exportReportToPdf } from '../../utils/reportExport';
+import { exportReportToPdf, exportReportToExcel } from '../../utils/reportExport';
 
 const fmt = (n) =>
     new Intl.NumberFormat('en-LK', {
@@ -18,7 +18,32 @@ const fmt = (n) =>
 const fmtNum = (n) =>
     new Intl.NumberFormat('en-LK', { maximumFractionDigits: 2 }).format(n || 0);
 
-export async function downloadQuickReportPdf(reportKey, { startDate, endDate, company = {} }) {
+export async function downloadQuickReportPdf(reportKey, options) {
+    return downloadQuickReport(reportKey, 'pdf', options);
+}
+
+export async function downloadQuickReportExcel(reportKey, options) {
+    return downloadQuickReport(reportKey, 'excel', options);
+}
+
+async function downloadQuickReport(reportKey, format, { startDate, endDate, company = {} }) {
+    const runExport = async (payload) => {
+        if (format === 'excel') {
+            return exportReportToExcel({
+                title: payload.title,
+                subtitle: payload.subtitle,
+                filename: payload.filename,
+                companyName: company.name || 'New Gunasinghe Hardware',
+                summary: payload.summary || [],
+                sheets: (payload.sections || []).map((sec, i) => ({
+                    name: sec.title || `Data${i + 1}`,
+                    headers: sec.headers || [],
+                    rows: sec.rows || [],
+                })),
+            });
+        }
+        return exportReportToPdf({ ...payload, company });
+    };
     const year = new Date(endDate || Date.now()).getFullYear();
     const periodLabel = `Period: ${startDate} to ${endDate}`;
 
@@ -30,7 +55,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             ]);
             const s = summaryRes?.data;
             if (!s) throw new Error('No sales summary data available');
-            await exportReportToPdf({
+            await runExport({
                 title: 'Sales Summary Report',
                 subtitle: periodLabel,
                 filename: `sales-summary-${startDate}-to-${endDate}`,
@@ -63,7 +88,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             if (products.length === 0) throw new Error('No product sales data for this period');
             const totalRev = products.reduce((s, p) => s + (p.netRevenue || 0), 0);
             const totalQty = products.reduce((s, p) => s + (p.quantitySold || 0), 0);
-            await exportReportToPdf({
+            await runExport({
                 title: 'Sales by Product Report',
                 subtitle: periodLabel,
                 filename: `sales-by-product-${startDate}-to-${endDate}`,
@@ -100,7 +125,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             const totalOrdered = customers.reduce((s, c) => s + (c.totalOrdered || 0), 0);
             const totalPaid = customers.reduce((s, c) => s + (c.paid || 0), 0);
             const totalOut = customers.reduce((s, c) => s + (c.outstanding || 0), 0);
-            await exportReportToPdf({
+            await runExport({
                 title: 'Sales by Customer Report',
                 subtitle: periodLabel,
                 filename: `sales-by-customer-${startDate}-to-${endDate}`,
@@ -135,7 +160,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             const res = await inventoryReportsApi.valuation();
             const report = res?.data;
             if (!report || !(report.items || []).length) throw new Error('No stock valuation data available');
-            await exportReportToPdf({
+            await runExport({
                 title: 'Stock Valuation Report',
                 subtitle: 'All Warehouses',
                 filename: 'stock-valuation',
@@ -176,7 +201,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
                 ...(report.classification?.D || []),
             ];
             if (items.length === 0) throw new Error('No product movement items found');
-            await exportReportToPdf({
+            await runExport({
                 title: 'Slow & Fast Movers (ABC Analysis)',
                 subtitle: 'Analysis Period: Last 90 days',
                 filename: 'abc-movers-90d',
@@ -207,7 +232,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             const res = await inventoryReportsApi.lowStock();
             const items = res?.data || [];
             if (items.length === 0) throw new Error('All stock levels are healthy — no low stock items');
-            await exportReportToPdf({
+            await runExport({
                 title: 'Low Stock Alerts Report',
                 subtitle: `${items.length} product(s) below reorder level`,
                 filename: 'low-stock-alerts',
@@ -237,7 +262,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             const res = await inventoryReportsApi.movement({ startDate, endDate, limit: 200 });
             const movements = res?.data || [];
             if (movements.length === 0) throw new Error('No stock movements for this period');
-            await exportReportToPdf({
+            await runExport({
                 title: 'Stock Movement Audit Log',
                 subtitle: periodLabel,
                 filename: `stock-movements-${startDate}-to-${endDate}`,
@@ -274,7 +299,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             const byProduct = prodRes?.data || [];
             const wastage = wasteRes?.data;
             if (!s && byProduct.length === 0) throw new Error('No production data for this period');
-            await exportReportToPdf({
+            await runExport({
                 title: 'Production Summary Report',
                 subtitle: periodLabel,
                 filename: `production-report-${startDate}-to-${endDate}`,
@@ -313,7 +338,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             const r = retRes?.data;
             const d = dmgRes?.data;
             if (!r && !d) throw new Error('No returns or damages data for this period');
-            await exportReportToPdf({
+            await runExport({
                 title: 'Returns & Damages Report',
                 subtitle: periodLabel,
                 filename: `returns-damages-${startDate}-to-${endDate}`,
@@ -344,7 +369,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             const res = await financialReportsApi.snapshot({ startDate, endDate });
             const report = res?.data;
             if (!report) throw new Error('No financial data available');
-            await exportReportToPdf({
+            await runExport({
                 title: 'Profit & Loss Report',
                 subtitle: periodLabel,
                 filename: `profit-and-loss-${startDate}-to-${endDate}`,
@@ -379,7 +404,7 @@ export async function downloadQuickReportPdf(reportKey, { startDate, endDate, co
             const head = headRes?.data;
             const att = attRes?.data;
             if (!head && !att) throw new Error('No HR report data available');
-            await exportReportToPdf({
+            await runExport({
                 title: 'HR & Payroll Summary Report',
                 subtitle: `Attendance: ${startDate} to ${endDate} | Year: ${year}`,
                 filename: `hr-report-${year}`,

@@ -38,8 +38,8 @@ export const ACCESS_MODULES = [
     {
         key: 'finance',
         label: 'Finance',
-        description: 'Bank Accounts, Expenses, Transfers, Cheques, Credit Notes',
-        prefixes: ['/bank-accounts', '/expenses', '/fund-transfers', '/cheques', '/credit-notes'],
+        description: 'Finance Overview, Bank Accounts, Expenses, Transfers, Cheques, Credit Notes, Financial Reports',
+        prefixes: ['/finance-overview', '/bank-accounts', '/expenses', '/fund-transfers', '/cheques', '/credit-notes', '/reports/financial'],
     },
     {
         key: 'production',

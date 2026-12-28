@@ -162,7 +162,7 @@ export const updatePurchaseOrder = asyncHandler(async (req, res) => {
     const po = await PurchaseOrder.findById(req.params.id);
     if (!po) { res.status(404); throw new Error('Purchase order not found'); }
 
-    if (!['draft', 'pending_approval'].includes(po.status)) {
+    if (!['draft', 'pending_approval', 'approved', 'sent'].includes(po.status)) {
         res.status(400);
         throw new Error(`Cannot edit PO with status '${po.status}'`);
     }
@@ -234,10 +234,11 @@ export const changePurchaseOrderStatus = asyncHandler(async (req, res) => {
 export const deletePurchaseOrder = asyncHandler(async (req, res) => {
     const po = await PurchaseOrder.findById(req.params.id);
     if (!po) { res.status(404); throw new Error('Purchase order not found'); }
-    if (po.status !== 'draft') {
-        res.status(400); throw new Error('Only draft POs can be deleted');
+    if (['partially_received', 'fully_received', 'closed'].includes(po.status) || (po.receiptCompletionPercent || 0) > 0) {
+        res.status(400);
+        throw new Error('Cannot delete a purchase order that already has received goods');
     }
     po.deletedAt = new Date();
     await po.save();
-    res.json({ success: true, message: 'Draft PO deleted' });
+    res.json({ success: true, message: 'Purchase order deleted' });
 });

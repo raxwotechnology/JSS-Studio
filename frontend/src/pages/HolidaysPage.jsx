@@ -14,9 +14,26 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useHolidays, useCreateHoliday, useUpdateHoliday, useDeleteHoliday } from '../features/hr/useHr';
 
+const MONTHS = [
+    { value: '1', label: 'January' },
+    { value: '2', label: 'February' },
+    { value: '3', label: 'March' },
+    { value: '4', label: 'April' },
+    { value: '5', label: 'May' },
+    { value: '6', label: 'June' },
+    { value: '7', label: 'July' },
+    { value: '8', label: 'August' },
+    { value: '9', label: 'September' },
+    { value: '10', label: 'October' },
+    { value: '11', label: 'November' },
+    { value: '12', label: 'December' },
+];
+
 export default function HolidaysPage() {
     const currentYear = new Date().getFullYear();
     const [filterDate, setFilterDate] = useState('');
+    const [filterMonth, setFilterMonth] = useState('');
+    const [filterType, setFilterType] = useState('');
     const activeYear = filterDate ? Number(filterDate.slice(0, 4)) || currentYear : currentYear;
 
     const { data } = useHolidays({ year: activeYear });
@@ -31,9 +48,15 @@ export default function HolidaysPage() {
     const [form, setForm] = useState({ name: '', date: '', type: 'public' });
 
     const allHolidays = data?.data || [];
-    const holidays = filterDate
-        ? allHolidays.filter((h) => h.date && h.date.slice(0, 10) === filterDate)
-        : allHolidays;
+    const holidays = allHolidays.filter((h) => {
+        if (filterDate && !(h.date && h.date.slice(0, 10) === filterDate)) return false;
+        if (!filterDate && filterMonth && !(h.date && Number(h.date.slice(5, 7)) === Number(filterMonth))) return false;
+        if (filterType && h.type !== filterType) return false;
+        return true;
+    });
+
+    const selectedMonthLabel = MONTHS.find((m) => m.value === filterMonth)?.label;
+    const hasFilter = Boolean(filterDate || filterMonth || filterType);
 
     const openNew = () => {
         setIsView(false);
@@ -138,7 +161,14 @@ export default function HolidaysPage() {
                     <>
                         <ReportExportButtons
                             title="Holiday Calendar Report"
-                            subtitle={filterDate ? `Date: ${filterDate}` : `Year ${activeYear}`}
+                            subtitle={[
+                                filterDate
+                                    ? `Date: ${filterDate}`
+                                    : selectedMonthLabel
+                                    ? `${selectedMonthLabel} ${activeYear}`
+                                    : `Year ${activeYear}`,
+                                filterType ? `Type: ${filterType}` : null,
+                            ].filter(Boolean).join(' | ')}
                             filename={`holidays-report-${activeYear}`}
                             summary={exportSummary}
                             sections={exportSections}
@@ -153,22 +183,58 @@ export default function HolidaysPage() {
 
             <Card>
                 <div className="p-4 border-b flex flex-wrap items-end justify-between gap-3">
-                    <div className="flex items-end gap-2">
-                        <div className="w-48">
+                    <div className="flex flex-wrap items-end gap-3">
+                        <div className="w-44">
+                            <Select
+                                label="Filter Month"
+                                placeholder="All Months"
+                                selectClassName="h-[40px] text-[13px] py-2"
+                                options={MONTHS}
+                                value={filterMonth}
+                                onChange={(e) => {
+                                    setFilterMonth(e.target.value);
+                                    if (e.target.value) setFilterDate('');
+                                }}
+                            />
+                        </div>
+                        <div className="w-44">
                             <Input
                                 label="Filter Date"
                                 type="date"
                                 value={filterDate}
-                                onChange={(e) => setFilterDate(e.target.value)}
+                                onChange={(e) => {
+                                    setFilterDate(e.target.value);
+                                    if (e.target.value) setFilterMonth('');
+                                }}
                             />
                         </div>
-                        {filterDate && (
+                        <div className="w-44">
+                            <Select
+                                label="Filter Type"
+                                placeholder="All Types"
+                                selectClassName="h-[40px] text-[13px] py-2"
+                                options={[
+                                    { value: 'public', label: 'Public' },
+                                    { value: 'national', label: 'National' },
+                                    { value: 'religious', label: 'Religious' },
+                                    { value: 'poya', label: 'Poya' },
+                                    { value: 'company', label: 'Company' },
+                                ]}
+                                value={filterType}
+                                onChange={(e) => setFilterType(e.target.value)}
+                            />
+                        </div>
+                        {hasFilter && (
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => setFilterDate('')}
-                                className="h-[38px]"
+                                onClick={() => {
+                                    setFilterDate('');
+                                    setFilterMonth('');
+                                    setFilterType('');
+                                }}
+                                className="h-[40px]"
                             >
                                 <X size={14} className="mr-1" /> Clear
                             </Button>
@@ -178,13 +244,19 @@ export default function HolidaysPage() {
                     <span className="text-xs font-medium text-gray-500">
                         {filterDate
                             ? `${holidays.length} holiday${holidays.length === 1 ? '' : 's'} on ${filterDate}`
+                            : selectedMonthLabel
+                            ? `${holidays.length} holiday${holidays.length === 1 ? '' : 's'} in ${selectedMonthLabel} ${activeYear}`
                             : `${holidays.length} holiday${holidays.length === 1 ? '' : 's'} in ${activeYear}`}
                     </span>
                 </div>
 
                 {holidays.length === 0 ? (
                     <p className="text-center py-16 text-gray-500">
-                        {filterDate ? `No holidays on ${filterDate}` : `No holidays in ${activeYear}`}
+                        {filterDate
+                            ? `No holidays on ${filterDate}`
+                            : selectedMonthLabel
+                            ? `No holidays in ${selectedMonthLabel} ${activeYear}`
+                            : `No holidays in ${activeYear}`}
                     </p>
                 ) : (
                     <Table columns={columns} data={holidays} />

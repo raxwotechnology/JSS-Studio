@@ -314,17 +314,17 @@ export default function CreditNotesPage() {
                 </button>
             </div>
 
-            {/* Summary Cards (Bank Accounts style) */}
+            {/* Summary Cards */}
             {activeTab === 'credit_sales' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6 mb-5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-5">
                     {[
                         {
                             key: '',
                             label: 'Total Credit Sales',
                             amount: salesSummary.totalAmount,
                             subtext: `${salesSummary.totalCount} total`,
-                            badge: 'all sales',
-                            color: 'text-indigo-600',
+                            cardClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                            iconBg: 'bg-indigo-100/80 text-indigo-700',
                             icon: DollarSign,
                             active: salesFilters.paymentStatus === '',
                         },
@@ -333,8 +333,8 @@ export default function CreditNotesPage() {
                             label: 'Collected / Paid',
                             amount: salesSummary.paidAmount,
                             subtext: `${salesSummary.paidCount} paid`,
-                            badge: 'paid',
-                            color: 'text-green-600',
+                            cardClass: 'bg-green-50 text-green-700 border-green-200',
+                            iconBg: 'bg-green-100/80 text-green-700',
                             icon: CheckCircle2,
                             active: salesFilters.paymentStatus === 'paid',
                         },
@@ -343,48 +343,46 @@ export default function CreditNotesPage() {
                             label: 'Outstanding Balance',
                             amount: salesSummary.balanceAmount,
                             subtext: `${salesSummary.pendingCount} pending`,
-                            badge: 'outstanding',
-                            color: 'text-amber-600',
+                            cardClass: 'bg-yellow-50 text-yellow-700 border-yellow-200',
+                            iconBg: 'bg-yellow-100/80 text-yellow-700',
                             icon: Clock,
                             active: salesFilters.paymentStatus === 'unpaid,partially_paid,overdue',
                         },
                     ].map((card) => {
                         const Icon = card.icon;
                         return (
-                            <Card
+                            <button
                                 key={card.label}
+                                type="button"
                                 onClick={() => setSalesFilters((f) => ({ ...f, paymentStatus: card.key, page: 1 }))}
-                                className={`p-4 sm:p-6 relative overflow-hidden group cursor-pointer transition hover:shadow-md ${
-                                    card.active ? 'ring-2 ring-indigo-500/40' : ''
+                                className={`border rounded-lg p-3.5 text-left flex items-center gap-3 min-w-0 cursor-pointer transition hover:shadow-sm ${card.cardClass} ${
+                                    card.active ? 'ring-2 ring-offset-1 ring-primary-500' : ''
                                 }`}
                             >
-                                <div className={`absolute top-0 right-0 p-4 sm:p-8 -mr-4 -mt-4 opacity-10 group-hover:opacity-20 transition-opacity ${card.color}`}>
-                                    <Icon className="h-16 w-16 sm:h-20 sm:w-20" />
+                                <div className={`p-2 rounded-lg shrink-0 ${card.iconBg}`}>
+                                    <Icon size={18} />
                                 </div>
-                                <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-400 mb-1">
-                                    {card.label}
-                                </p>
-                                <h3 className="text-xl sm:text-2xl font-black text-gray-900 mb-2 sm:mb-4">
-                                    {fmt(card.amount)}
-                                </h3>
-                                <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium">
-                                    <span className="text-gray-500">{card.subtext}</span>
-                                    <Badge variant="info">{card.badge}</Badge>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-medium truncate">{card.label}</p>
+                                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate" title={fmt(card.amount)}>
+                                        {fmt(card.amount)}
+                                    </p>
+                                    <p className="text-xs opacity-75 truncate">{card.subtext}</p>
                                 </div>
-                            </Card>
+                            </button>
                         );
                     })}
                 </div>
             ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6 mb-5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-5">
                     {[
                         {
                             key: '',
                             label: 'Total Credit Notes',
                             amount: notesSummary.totalAmount,
                             subtext: `${notesSummary.totalCount} total`,
-                            badge: 'credit notes',
-                            color: 'text-indigo-600',
+                            cardClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                            iconBg: 'bg-indigo-100/80 text-indigo-700',
                             icon: FileText,
                             active: notesFilters.status === '',
                         },
@@ -393,8 +391,8 @@ export default function CreditNotesPage() {
                             label: 'Applied Credit',
                             amount: notesSummary.appliedAmount,
                             subtext: `${notesSummary.appliedCount} applied`,
-                            badge: 'applied',
-                            color: 'text-green-600',
+                            cardClass: 'bg-green-50 text-green-700 border-green-200',
+                            iconBg: 'bg-green-100/80 text-green-700',
                             icon: CheckCircle2,
                             active: notesFilters.status === 'fully_applied',
                         },
@@ -403,35 +401,33 @@ export default function CreditNotesPage() {
                             label: 'Remaining Credit',
                             amount: notesSummary.remainingAmount,
                             subtext: `${notesSummary.activeCount} active`,
-                            badge: 'remaining',
-                            color: 'text-amber-600',
+                            cardClass: 'bg-yellow-50 text-yellow-700 border-yellow-200',
+                            iconBg: 'bg-yellow-100/80 text-yellow-700',
                             icon: Clock,
                             active: notesFilters.status === 'issued,partially_applied',
                         },
                     ].map((card) => {
                         const Icon = card.icon;
                         return (
-                            <Card
+                            <button
                                 key={card.label}
+                                type="button"
                                 onClick={() => setNotesFilters((f) => ({ ...f, status: card.key, page: 1 }))}
-                                className={`p-4 sm:p-6 relative overflow-hidden group cursor-pointer transition hover:shadow-md ${
-                                    card.active ? 'ring-2 ring-indigo-500/40' : ''
+                                className={`border rounded-lg p-3.5 text-left flex items-center gap-3 min-w-0 cursor-pointer transition hover:shadow-sm ${card.cardClass} ${
+                                    card.active ? 'ring-2 ring-offset-1 ring-primary-500' : ''
                                 }`}
                             >
-                                <div className={`absolute top-0 right-0 p-4 sm:p-8 -mr-4 -mt-4 opacity-10 group-hover:opacity-20 transition-opacity ${card.color}`}>
-                                    <Icon className="h-16 w-16 sm:h-20 sm:w-20" />
+                                <div className={`p-2 rounded-lg shrink-0 ${card.iconBg}`}>
+                                    <Icon size={18} />
                                 </div>
-                                <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-400 mb-1">
-                                    {card.label}
-                                </p>
-                                <h3 className="text-xl sm:text-2xl font-black text-gray-900 mb-2 sm:mb-4">
-                                    {fmt(card.amount)}
-                                </h3>
-                                <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium">
-                                    <span className="text-gray-500">{card.subtext}</span>
-                                    <Badge variant="info">{card.badge}</Badge>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-medium truncate">{card.label}</p>
+                                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate" title={fmt(card.amount)}>
+                                        {fmt(card.amount)}
+                                    </p>
+                                    <p className="text-xs opacity-75 truncate">{card.subtext}</p>
                                 </div>
-                            </Card>
+                            </button>
                         );
                     })}
                 </div>
@@ -544,18 +540,31 @@ export default function CreditNotesPage() {
             ) : (
                 <>
                     <Card className="p-4 mb-4">
-                        <div className="w-56">
-                            <Select
-                                placeholder="All Statuses"
-                                value={notesFilters.status}
-                                onChange={(e) => setNotesFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
-                                options={[
-                                    { value: 'issued', label: 'Issued' },
-                                    { value: 'partially_applied', label: 'Partially Applied' },
-                                    { value: 'fully_applied', label: 'Fully Applied' },
-                                    { value: 'cancelled', label: 'Cancelled' },
-                                ]}
-                            />
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="w-56">
+                                <Select
+                                    placeholder="All Statuses"
+                                    value={notesFilters.status}
+                                    onChange={(e) => setNotesFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
+                                    options={[
+                                        { value: 'issued', label: 'Issued' },
+                                        { value: 'partially_applied', label: 'Partially Applied' },
+                                        { value: 'fully_applied', label: 'Fully Applied' },
+                                        { value: 'cancelled', label: 'Cancelled' },
+                                    ]}
+                                />
+                            </div>
+                            {notesFilters.status && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setNotesFilters({ status: '', page: 1, limit: 15 })}
+                                    className="h-[38px]"
+                                >
+                                    <X size={14} className="mr-1" /> Clear
+                                </Button>
+                            )}
                         </div>
                     </Card>
 

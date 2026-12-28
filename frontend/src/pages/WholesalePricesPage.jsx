@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useProducts, useUpdateProduct } from '../features/products/useProducts';
-import { Search, Plus, Trash2, Save, Calculator } from 'lucide-react';
+import { Search, Plus, Trash2, Save, Calculator, X } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 
@@ -63,15 +63,28 @@ export default function WholesalePricesPage() {
             </div>
 
             <Card className="p-3.5">
-                <div className="relative">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4" />
-                    <input
-                        type="text"
-                        placeholder="Search products by name or code..."
-                        className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                    />
+                <div className="flex items-center gap-2.5">
+                    <div className="relative flex-1">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4" />
+                        <input
+                            type="text"
+                            placeholder="Search products by name or code..."
+                            className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                        />
+                    </div>
+                    {search && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSearch('')}
+                            className="h-[42px] shrink-0"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
             </Card>
 
@@ -227,25 +240,24 @@ export default function WholesalePricesPage() {
                                 ) : (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                                         {/* Default Price */}
-                                        <div className="p-3.5 bg-indigo-50 rounded-xl border border-indigo-200">
-                                            <p className="text-[11px] uppercase font-bold tracking-wider text-indigo-800">
-                                                Retail / Base
-                                            </p>
-                                            <p className="text-xl font-extrabold text-indigo-950 mt-1 tabular-nums">
+                                        <div className="p-3.5 bg-indigo-50 text-indigo-700 rounded-lg border border-indigo-200 min-w-0">
+                                            <p className="text-xs font-medium">Retail / Base</p>
+                                            <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate">
                                                 LKR {(product.basePrice || 0).toLocaleString('en-LK')}
                                             </p>
+                                            <p className="text-xs opacity-75 mt-0.5">Standard unit price</p>
                                         </div>
 
                                         {/* Existing Tiers Summary */}
                                         {product.tierPricing?.map((tier, idx) => (
-                                            <div key={idx} className="p-3.5 bg-white rounded-xl border border-slate-300 shadow-xs">
-                                                <p className="text-[11px] uppercase font-bold tracking-wider text-slate-700">
+                                            <div key={idx} className="p-3.5 bg-slate-50 text-slate-700 rounded-lg border border-slate-200 min-w-0">
+                                                <p className="text-xs font-medium">
                                                     {tier.tierName || `Qty ${tier.minQuantity}+`}
                                                 </p>
-                                                <p className="text-xl font-extrabold text-slate-900 mt-1 tabular-nums">
+                                                <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate">
                                                     LKR {(tier.price || 0).toLocaleString('en-LK')}
                                                 </p>
-                                                <p className="text-xs font-medium text-slate-600 mt-0.5">
+                                                <p className="text-xs opacity-75 mt-0.5">
                                                     Min: {tier.minQuantity}
                                                     {tier.maxQuantity ? ` – ${tier.maxQuantity}` : '+'} units
                                                 </p>

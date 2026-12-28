@@ -176,40 +176,53 @@ export default function LoansPage() {
                 }
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total Loans Disbursed</p>
-                    <p className="text-2xl font-black text-gray-900 mt-1">{fmt(totalDisbursed)}</p>
-                    <p className="text-xs text-gray-500 mt-1">{allLoans.length} total records</p>
-                </Card>
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Remaining Balance</p>
-                    <p className="text-2xl font-black text-red-600 mt-1">{fmt(totalRemaining)}</p>
-                    <p className="text-xs text-gray-500 mt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Total Loans Disbursed</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{fmt(totalDisbursed)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">{allLoans.length} total records</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-red-50 text-red-700 border-red-200 min-w-0">
+                    <p className="text-xs font-medium">Remaining Balance</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{fmt(totalRemaining)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">
                         {allLoans.filter((l) => ['approved', 'active'].includes(l.status)).length} active loan(s)
                     </p>
-                </Card>
-                <Card className="p-4 sm:p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Monthly Payroll Recovery</p>
-                    <p className="text-2xl font-black text-[#0F2744] mt-1">{fmt(monthlyRecovery)}</p>
-                    <p className="text-xs text-gray-500 mt-1">auto-deducted on payroll run</p>
-                </Card>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 min-w-0">
+                    <p className="text-xs font-medium">Monthly Payroll Recovery</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{fmt(monthlyRecovery)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">auto-deducted on payroll run</p>
+                </div>
             </div>
 
             <Card>
                 <div className="p-4 border-b flex flex-wrap gap-3 items-center justify-between">
-                    <div className="w-48">
-                        <Select
-                            placeholder="All Statuses"
-                            options={[
-                                { value: 'pending', label: 'Pending' },
-                                { value: 'active', label: 'Active' },
-                                { value: 'completed', label: 'Completed' },
-                                { value: 'rejected', label: 'Rejected' },
-                            ]}
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                        />
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="w-48">
+                            <Select
+                                placeholder="All Statuses"
+                                options={[
+                                    { value: 'pending', label: 'Pending' },
+                                    { value: 'active', label: 'Active' },
+                                    { value: 'completed', label: 'Completed' },
+                                    { value: 'rejected', label: 'Rejected' },
+                                ]}
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value)}
+                            />
+                        </div>
+                        {statusFilter && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setStatusFilter('')}
+                                className="h-[38px]"
+                            >
+                                <X size={14} className="mr-1" /> Clear
+                            </Button>
+                        )}
                     </div>
                     <span className="text-xs text-gray-500">{loans.length} loan(s)</span>
                 </div>

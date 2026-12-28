@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Eye, Factory } from 'lucide-react';
+import { Plus, Search, Eye, Factory, X } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -10,6 +10,7 @@ import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
+import ReportExportButtons from '../components/reports/ReportExportButtons';
 import { useProductionOrders } from '../features/production/useProduction';
 import { useAuthStore } from '../store/authStore';
 
@@ -43,7 +44,7 @@ export default function ProductionOrdersPage() {
     const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-LK') : '—';
 
     const columns = [
-        { key: 'productionNumber', label: 'Prod #', width: '130px', render: (r) => <span className="font-mono text-xs">{r.productionNumber}</span> },
+        { key: 'productionNumber', label: 'Prod #', width: '130px', render: (r) => <span className="text-xs font-medium text-gray-800 tabular-nums whitespace-nowrap">{r.productionNumber}</span> },
         {
             key: 'finishedProduct', label: 'Making',
             render: (r) => (
@@ -90,17 +91,86 @@ export default function ProductionOrdersPage() {
         },
     ];
 
+    const exportSummary = [
+        { label: 'Total Orders', value: total },
+        { label: 'In Progress (shown)', value: orders.filter((o) => ['planned', 'materials_reserved', 'in_progress', 'partially_completed'].includes(o.status)).length },
+        { label: 'Completed (shown)', value: orders.filter((o) => o.status === 'completed').length },
+        { label: 'Total Est. Cost (shown)', value: fmt(orders.reduce((s, o) => s + (Number(o.totalPlannedCost) || 0), 0)) },
+    ];
+    const exportSections = [{
+        title: 'Production Orders',
+        headers: ['Prod #', 'Finished Product', 'BOM', 'Planned Qty', 'Produced Qty', 'Progress %', 'Start Date', 'Priority', 'Est. Cost (LKR)', 'Status'],
+        rows: orders.map((o) => [
+            o.productionNumber || '',
+            o.finishedProductName || '',
+            `${o.bomName || ''} (${o.bomCode || ''})`.trim(),
+            o.plannedQuantity || 0,
+            o.totalProduced || 0,
+            `${Math.round(o.completionPercent || 0)}%`,
+            fmtDate(o.plannedStartDate),
+            o.priority || '',
+            Number(o.totalPlannedCost || 0).toFixed(2),
+            (o.status || '').replace('_', ' '),
+        ]),
+    }];
+
     return (
         <div>
             <PageHeader
                 title="Production Orders"
                 description="Manufacture finished goods from raw materials"
-                actions={canCreate && (
-                    <Button variant="primary" onClick={() => navigate('/production-orders/new')}>
-                        <Plus size={16} className="mr-1.5" /> New Production Order
-                    </Button>
-                )}
+                actions={
+                    <>
+                        <ReportExportButtons
+                            title="Production Orders Report"
+                            subtitle={[
+                                filters.status ? `Status: ${filters.status.replace('_', ' ')}` : 'All Statuses',
+                                filters.priority ? `Priority: ${filters.priority}` : null,
+                            ].filter(Boolean).join(' | ')}
+                            filename="production-orders-report"
+                            summary={exportSummary}
+                            sections={exportSections}
+                            orientation="landscape"
+                            disabled={orders.length === 0}
+                        />
+                        {canCreate && (
+                            <Button variant="primary" onClick={() => navigate('/production-orders/new')}>
+                                <Plus size={16} className="mr-1.5" /> New Production Order
+                            </Button>
+                        )}
+                    </>
+                }
             />
+
+            {/* Overview boxes */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Total Orders</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{total}</p>
+                    <p className="text-xs opacity-75 mt-0.5">All records</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-yellow-50 text-yellow-700 border-yellow-200 min-w-0">
+                    <p className="text-xs font-medium">In Progress</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        {orders.filter((o) => ['planned', 'materials_reserved', 'in_progress', 'partially_completed'].includes(o.status)).length}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Active runs</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Completed</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        {orders.filter((o) => o.status === 'completed').length}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Finished orders</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 min-w-0">
+                    <p className="text-xs font-medium">Total Est. Cost</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        {fmt(orders.reduce((s, o) => s + (Number(o.totalPlannedCost) || 0), 0))}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Shown orders</p>
+                </div>
+            </div>
 
             <Card>
                 <div className="p-4 border-b flex flex-wrap gap-3">
@@ -136,6 +206,17 @@ export default function ProductionOrdersPage() {
                             value={filters.priority}
                             onChange={(e) => setFilters((f) => ({ ...f, priority: e.target.value, page: 1 }))} />
                     </div>
+                    {(filters.search || filters.status || filters.priority) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFilters({ search: '', status: '', priority: '', page: 1, limit: 15 })}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
 
                 {isLoading ? (

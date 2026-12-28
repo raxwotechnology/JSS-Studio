@@ -181,7 +181,7 @@ invoiceSchema.pre('save', async function () {
         item.lineSubtotal = +(item.quantity * item.unitPrice).toFixed(2);
         const discFromPct = item.lineSubtotal * (item.discountPercent || 0) / 100;
         item.lineDiscount = +(discFromPct + (item.discountAmount || 0)).toFixed(2);
-        const taxable = item.lineSubtotal - item.lineDiscount;
+        const taxable = Math.max(0, item.lineSubtotal - item.lineDiscount);
         item.lineTax = item.taxable ? +(taxable * (item.taxRate || 0) / 100).toFixed(2) : 0;
         item.taxAmount = item.lineTax;
         item.lineTotal = +(taxable + item.lineTax).toFixed(2);
@@ -193,16 +193,16 @@ invoiceSchema.pre('save', async function () {
 
     let orderLevelDiscount = 0;
     if (this.orderDiscount?.type === 'percentage') {
-        orderLevelDiscount = +((this.subtotal - this.totalDiscount) * (this.orderDiscount.value || 0) / 100).toFixed(2);
+        orderLevelDiscount = +(Math.max(0, this.subtotal - this.totalDiscount) * (this.orderDiscount.value || 0) / 100).toFixed(2);
     } else if (this.orderDiscount?.type === 'fixed') {
         orderLevelDiscount = this.orderDiscount.value || 0;
     }
     if (this.orderDiscount) this.orderDiscount.amount = orderLevelDiscount;
 
-    this.grandTotal = +(
+    this.grandTotal = Math.max(0, +(
         this.subtotal - this.totalDiscount - orderLevelDiscount + this.totalTax
         + (this.shippingCost || 0) + (this.otherCharges || 0)
-    ).toFixed(2);
+    ).toFixed(2));
 
     this.balanceDue = +(this.grandTotal - (this.amountPaid || 0)).toFixed(2);
 

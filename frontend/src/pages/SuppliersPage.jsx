@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, Plus, Edit, Trash2, Search, Truck, Banknote, AlertTriangle } from 'lucide-react';
+import { Eye, Plus, Edit, Trash2, Search, Truck, Banknote, AlertTriangle, X } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -86,49 +86,49 @@ export default function SuppliersPage() {
             key: 'displayName',
             label: 'Supplier',
             render: (r) => (
-                <div>
-                    <p className="font-medium text-gray-900 flex items-center gap-1.5">
-                        {r.displayName}
-                        {r.outstandingSummary?.isOverdue && (
-                            <span title="Has overdue bills">
-                                <AlertTriangle size={14} className="text-red-500" />
-                            </span>
-                        )}
-                    </p>
-                    {r.companyName && r.companyName !== r.displayName && (
-                        <p className="text-xs text-gray-500">{r.companyName}</p>
+                <p className="text-[15px] font-normal text-gray-900 flex items-center gap-2 whitespace-nowrap">
+                    {r.displayName}
+                    {r.outstandingSummary?.isOverdue && (
+                        <span title="Has overdue bills">
+                            <AlertTriangle size={15} className="text-red-500" />
+                        </span>
                     )}
-                </div>
+                </p>
             ),
+        },
+        {
+            key: 'companyName',
+            label: 'Company',
+            render: (r) =>
+                r.companyName ? (
+                    <span className="text-sm text-gray-800 whitespace-nowrap">{r.companyName}</span>
+                ) : (
+                    <span className="text-sm text-gray-400">—</span>
+                ),
         },
         {
             key: 'category',
             label: 'Category',
-            render: (r) => <Badge>{categoryLabels[r.category] || r.category}</Badge>,
+            render: (r) => <Badge className="whitespace-nowrap">{categoryLabels[r.category] || r.category}</Badge>,
         },
         {
             key: 'contact',
             label: 'Contact',
-            render: (r) => (
-                <div className="text-xs">
-                    {r.primaryContact?.name && <p className="text-gray-900">{r.primaryContact.name}</p>}
-                    {(r.primaryContact?.phone || r.primaryContact?.mobile) && (
-                        <p className="text-gray-500">{r.primaryContact.phone || r.primaryContact.mobile}</p>
-                    )}
-                    {!r.primaryContact?.name &&
-                        !r.primaryContact?.phone &&
-                        !r.primaryContact?.mobile && <span className="text-gray-400">—</span>}
-                </div>
-            ),
+            render: (r) => {
+                const phone = r.primaryContact?.phone || r.primaryContact?.mobile;
+                return phone
+                    ? <span className="text-sm text-gray-800 whitespace-nowrap">{phone}</span>
+                    : <span className="text-sm text-gray-400">—</span>;
+            },
         },
         {
             key: 'email',
             label: 'Email',
             render: (r) =>
                 r.primaryContact?.email ? (
-                    <span className="text-xs text-gray-700 break-all">{r.primaryContact.email}</span>
+                    <span className="text-sm text-gray-800 whitespace-nowrap">{r.primaryContact.email}</span>
                 ) : (
-                    <span className="text-xs text-gray-400">—</span>
+                    <span className="text-sm text-gray-400">—</span>
                 ),
         },
         {
@@ -136,16 +136,16 @@ export default function SuppliersPage() {
             label: 'Address',
             render: (r) => {
                 const addr = r.billingAddress;
-                const hasStreetOrCity = addr?.line1 || addr?.line2 || addr?.city || addr?.postalCode;
-                if (!hasStreetOrCity) {
-                    return <span className="text-xs text-gray-400">—</span>;
+                const shortLine = [addr?.line1, addr?.line2].filter(Boolean).join(', ');
+                if (!shortLine) {
+                    return <span className="text-sm text-gray-400">—</span>;
                 }
-                const line = [addr.line1, addr.line2, addr.city, addr.postalCode, addr.country]
+                const fullLine = [addr?.line1, addr?.line2, addr?.city, addr?.postalCode, addr?.country]
                     .filter(Boolean)
                     .join(', ');
                 return (
-                    <span className="text-xs text-gray-700 block max-w-[200px] leading-snug" title={line}>
-                        {line}
+                    <span className="text-sm text-gray-800 block max-w-[220px] leading-snug" title={fullLine}>
+                        {shortLine}
                     </span>
                 );
             },
@@ -159,16 +159,16 @@ export default function SuppliersPage() {
                 const isOverdue = r.outstandingSummary?.isOverdue;
 
                 if (bal <= 0) {
-                    return <span className="text-xs text-green-600 font-medium">LKR 0.00</span>;
+                    return <span className="text-sm text-green-600 font-semibold whitespace-nowrap">LKR 0.00</span>;
                 }
 
                 return (
-                    <div>
+                    <div className="whitespace-nowrap">
                         <p className={`text-sm font-semibold ${isOverdue ? 'text-red-600' : 'text-amber-700'}`}>
                             LKR {formatMoney(bal)}
                         </p>
                         {unpaidCount > 0 && (
-                            <p className={`text-[11px] ${isOverdue ? 'text-red-500' : 'text-gray-500'}`}>
+                            <p className={`text-xs ${isOverdue ? 'text-red-500' : 'text-gray-600'}`}>
                                 {unpaidCount} unpaid bill{unpaidCount === 1 ? '' : 's'}
                             </p>
                         )}
@@ -239,14 +239,14 @@ export default function SuppliersPage() {
     ];
     const exportSections = [{
         title: 'Suppliers',
-        headers: ['Supplier', 'Category', 'Contact', 'Phone', 'Email', 'Address', 'Outstanding (LKR)', 'Status'],
+        headers: ['Supplier', 'Company', 'Category', 'Phone', 'Email', 'Address', 'Outstanding (LKR)', 'Status'],
         rows: suppliers.map((r) => {
             const addr = r.billingAddress;
-            const addrText = [addr?.line1, addr?.line2, addr?.city, addr?.postalCode].filter(Boolean).join(', ');
+            const addrText = [addr?.line1, addr?.line2].filter(Boolean).join(', ');
             return [
                 r.displayName || '',
+                r.companyName || '',
                 categoryLabels[r.category] || r.category || '',
-                r.primaryContact?.name || '',
                 r.primaryContact?.phone || r.primaryContact?.mobile || '',
                 r.primaryContact?.email || '',
                 addrText,
@@ -287,6 +287,35 @@ export default function SuppliersPage() {
                 }
             />
 
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Total Suppliers</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{total}</p>
+                    <p className="text-xs opacity-75 mt-0.5">All records</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Active</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        {suppliers.filter((r) => r.status === 'active').length}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">On this page</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-orange-50 text-orange-700 border-orange-200 min-w-0">
+                    <p className="text-xs font-medium">With Outstanding</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        {suppliers.filter((r) => (r.outstanding ?? r.outstandingSummary?.outstanding ?? 0) > 0).length}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Unpaid bills</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-red-50 text-red-700 border-red-200 min-w-0">
+                    <p className="text-xs font-medium">Total Outstanding</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        LKR {formatMoney(suppliers.reduce((s, r) => s + (r.outstanding ?? r.outstandingSummary?.outstanding ?? 0), 0))}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Payable due</p>
+                </div>
+            </div>
+
             <Card>
                 <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3">
                     <div className="relative flex-1 min-w-[200px]">
@@ -294,22 +323,24 @@ export default function SuppliersPage() {
                         <input
                             type="text"
                             placeholder="Search by name, company, phone, or email..."
-                            className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm"
+                            className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 text-sm"
                             value={filters.search}
                             onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
                         />
                     </div>
-                    <div className="w-48">
+                    <div className="w-44">
                         <Select
                             placeholder="All Categories"
+                            selectClassName="text-[13px] py-2"
                             options={Object.entries(categoryLabels).map(([v, l]) => ({ value: v, label: l }))}
                             value={filters.category}
                             onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value, page: 1 }))}
                         />
                     </div>
-                    <div className="w-40">
+                    <div className="w-36">
                         <Select
                             placeholder="All Statuses"
+                            selectClassName="text-[13px] py-2"
                             options={[
                                 { value: 'active', label: 'Active' },
                                 { value: 'on_hold', label: 'On Hold' },
@@ -320,6 +351,17 @@ export default function SuppliersPage() {
                             onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
                         />
                     </div>
+                    {(filters.search || filters.category || filters.status) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFilters({ search: '', category: '', status: '', page: 1, limit: 10 })}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
 
                 {isLoading ? (

@@ -194,21 +194,32 @@ export default function BankAccountsPage() {
             ) : (
                 <>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 {['received', 'payment', 'saving'].map(cat => {
                     const cfg = categoryIcons[cat];
                     const Icon = cfg.icon;
                     const total = accounts.filter(a => a.category === cat).reduce((s, a) => s + a.currentBalance, 0);
+                    const palette = {
+                        received: 'bg-green-50 text-green-700 border-green-200',
+                        payment: 'bg-red-50 text-red-700 border-red-200',
+                        saving: 'bg-blue-50 text-blue-700 border-blue-200',
+                    }[cat] || 'bg-slate-50 text-slate-700 border-slate-200';
+                    const iconBg = {
+                        received: 'bg-green-100/80 text-green-700',
+                        payment: 'bg-red-100/80 text-red-700',
+                        saving: 'bg-blue-100/80 text-blue-700',
+                    }[cat] || 'bg-slate-100 text-slate-700';
                     return (
-                        <Card key={cat} className="p-4 sm:p-6 relative overflow-hidden group">
-                            <div className={`absolute top-0 right-0 p-4 sm:p-8 -mr-4 -mt-4 opacity-10 group-hover:opacity-20 transition-opacity ${cfg.color}`}><Icon className="h-16 w-16 sm:h-20 sm:w-20" /></div>
-                            <p className="text-2xs sm:text-xs font-bold uppercase tracking-wider text-gray-400 mb-1">{cat} Accounts</p>
-                            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mb-2 sm:mb-4">{fmt(total)}</h3>
-                            <div className="flex items-center justify-between text-2xs sm:text-xs font-medium">
-                                <span className="text-gray-500">{accounts.filter(a => a.category === cat).length} active</span>
-                                <Badge variant="info" className="capitalize">{cat}</Badge>
+                        <div key={cat} className={`border rounded-lg p-3.5 flex items-center gap-3 min-w-0 ${palette}`}>
+                            <div className={`p-2 rounded-lg shrink-0 ${iconBg}`}>
+                                <Icon className="h-5 w-5" />
                             </div>
-                        </Card>
+                            <div className="min-w-0 flex-1">
+                                <p className="text-xs font-medium capitalize">{cat} Accounts</p>
+                                <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate" title={fmt(total)}>{fmt(total)}</p>
+                                <p className="text-xs opacity-75 mt-0.5">{accounts.filter(a => a.category === cat).length} active</p>
+                            </div>
+                        </div>
                     );
                 })}
             </div>
@@ -329,39 +340,122 @@ export default function BankAccountsPage() {
                 </>
             )}
 
-            <Modal isOpen={isModalOpen} onClose={closeModal} title={editingId ? (isView ? 'View Bank Account' : 'Edit Bank Account') : 'Add Bank Account'} size="md">
-                <div className="p-6 space-y-4">
-                    <Select disabled={isView} 
-                        label="Account Category" required
-                        options={[
-                            { value: 'received', label: 'Received Bank Account' },
-                            { value: 'payment', label: 'Payment Bank Account' },
-                            { value: 'saving', label: 'Saving Bank Account' },
-                        ]}
-                        value={formData.category}
-                        onChange={(e) => setFormData({...formData, category: e.target.value})}
-                    />
-                    <Input disabled={isView} label="Bank Name" required placeholder="e.g., Bank of Ceylon" value={formData.bankName} onChange={(e) => setFormData({...formData, bankName: e.target.value})} />
-                    <Input disabled={isView} label="Branch Name" placeholder="e.g., Colombo Main" value={formData.branchName} onChange={(e) => setFormData({...formData, branchName: e.target.value})} />
-                    <Input disabled={isView} label="Account Name" required placeholder="e.g., New Gunasinghe Hardware Main" value={formData.accountName} onChange={(e) => setFormData({...formData, accountName: e.target.value})} />
-                    <Input disabled={isView} label="Account Number" required placeholder="e.g., 0012345678" value={formData.accountNumber} onChange={(e) => setFormData({...formData, accountNumber: e.target.value})} />
-                    <Input disabled={isView} type="number" label="Current Balance (LKR)" placeholder="e.g., 50000" value={formData.currentBalance} onChange={(e) => setFormData({...formData, currentBalance: Number(e.target.value) || 0})} />
-                    
-                    <div className="pt-4 flex gap-2">
+            <Modal
+                isOpen={isModalOpen}
+                onClose={closeModal}
+                title={editingId ? (isView ? 'View Bank Account' : 'Edit Bank Account') : 'Add Bank Account'}
+                size="lg"
+            >
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (isView) return;
+                        const payload = {
+                            ...formData,
+                            currentBalance: formData.currentBalance === '' ? 0 : Number(formData.currentBalance) || 0,
+                        };
+                        if (editingId) updateMutation.mutate({ id: editingId, data: payload });
+                        else createMutation.mutate(payload);
+                    }}
+                >
+                    <div className="p-6 space-y-5">
+                        {/* Category & Opening/Current Balance */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <Select
+                                disabled={isView}
+                                label="Account Category"
+                                required
+                                options={[
+                                    { value: 'received', label: 'Received Bank Account' },
+                                    { value: 'payment', label: 'Payment Bank Account' },
+                                    { value: 'saving', label: 'Saving Bank Account' },
+                                ]}
+                                value={formData.category}
+                                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                            />
+                            <Input
+                                disabled={isView}
+                                type="number"
+                                step="0.01"
+                                label="Current Balance (LKR)"
+                                placeholder="0.00"
+                                value={formData.currentBalance}
+                                onChange={(e) => setFormData({ ...formData, currentBalance: e.target.value })}
+                            />
+                        </div>
+
+                        {/* Contextual Category Hint */}
+                        <div
+                            className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                                formData.category === 'received'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    : formData.category === 'payment'
+                                    ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                    : 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                            }`}
+                        >
+                            {formData.category === 'received'
+                                ? 'Used for incoming customer payments, card settlements, bank transfers & cheque deposits.'
+                                : formData.category === 'payment'
+                                ? 'Used for outgoing supplier payments, expenses, payroll salaries & issued cheques.'
+                                : 'Used for reserve funds, fixed deposits & internal bank transfers.'}
+                        </div>
+
+                        {/* Bank & Branch */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <Input
+                                disabled={isView}
+                                label="Bank Name"
+                                required
+                                placeholder="e.g., Bank of Ceylon"
+                                value={formData.bankName}
+                                onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
+                            />
+                            <Input
+                                disabled={isView}
+                                label="Branch Name"
+                                placeholder="e.g., Colombo Main"
+                                value={formData.branchName}
+                                onChange={(e) => setFormData({ ...formData, branchName: e.target.value })}
+                            />
+                        </div>
+
+                        {/* Account Holder & Number */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <Input
+                                disabled={isView}
+                                label="Account Name"
+                                required
+                                placeholder="e.g., New Gunasinghe Hardware Main"
+                                value={formData.accountName}
+                                onChange={(e) => setFormData({ ...formData, accountName: e.target.value })}
+                            />
+                            <Input
+                                disabled={isView}
+                                label="Account Number"
+                                required
+                                placeholder="e.g., 0012345678"
+                                value={formData.accountNumber}
+                                onChange={(e) => setFormData({ ...formData, accountNumber: e.target.value })}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2.5 px-6 py-4 border-t bg-gray-50">
+                        <Button type="button" variant={isView ? 'primary' : 'outline'} onClick={closeModal}>
+                            {isView ? 'Close' : 'Cancel'}
+                        </Button>
                         {!isView && (
-                            <Button 
-                                variant="primary" fullWidth 
-                                onClick={() => editingId ? updateMutation.mutate({ id: editingId, data: formData }) : createMutation.mutate(formData)} 
+                            <Button
+                                type="submit"
+                                variant="primary"
                                 loading={createMutation.isPending || updateMutation.isPending}
                             >
                                 {editingId ? 'Update Account' : 'Save Account'}
                             </Button>
                         )}
-                        <Button variant={isView ? "primary" : "outline"} fullWidth onClick={closeModal}>
-                            {isView ? 'Close' : 'Cancel'}
-                        </Button>
                     </div>
-                </div>
+                </form>
             </Modal>
             <BankTransactionsModal
                 isOpen={!!selectedAccountForTxns}

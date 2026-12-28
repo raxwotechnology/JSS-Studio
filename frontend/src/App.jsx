@@ -79,10 +79,10 @@ import PayslipDetailPage from './pages/PayslipDetailPage';
 import LoansPage from './pages/LoansPage';
 import AdvancesPage from './pages/AdvancesPage';
 import EpfEtfPage from './pages/EpfEtfPage';
-import PayrollPaymentsPage from './pages/PayrollPaymentsPage';
 
 import ReportsPage from './pages/ReportsPage';
 import FinancialReportPage from './pages/FinancialReportPage';
+import FinanceOverviewPage from './pages/FinanceOverviewPage';
 import SalesSummaryReportPage from './pages/reports/SalesSummaryReportPage';
 import SalesByProductReportPage from './pages/reports/SalesByProductReportPage';
 import SalesByCustomerReportPage from './pages/reports/SalesByCustomerReportPage';
@@ -145,6 +145,7 @@ function App() {
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/sales-orders" element={<SalesOrdersPage />} />
         <Route path="/sales-orders/new" element={<SalesOrderFormPage />} />
+        <Route path="/sales-orders/:id/edit" element={<SalesOrderFormPage />} />
         <Route path="/sales-orders/:id" element={<SalesOrderDetailPage />} />
         <Route path="/warehouses" element={<WarehousesPage />} />
         <Route path="/stock" element={<StockPage />} />
@@ -157,6 +158,7 @@ function App() {
         <Route path="/supplier-returns" element={<SupplierReturnsPage />} />
         <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
         <Route path="/purchase-orders/new" element={<PurchaseOrderFormPage />} />
+        <Route path="/purchase-orders/:id/edit" element={<PurchaseOrderFormPage />} />
         <Route path="/purchase-orders/:id" element={<PurchaseOrderDetailPage />} />
         <Route path="/invoices" element={<InvoicesPage />} />
         <Route path="/credit-invoices" element={<CreditInvoicesPage />} />
@@ -169,6 +171,7 @@ function App() {
         <Route path="/bills/:id" element={<BillDetailPage />} />
         <Route path="/payments" element={<PaymentsPage />} />
         <Route path="/cheques" element={<ChequesPage />} />
+        <Route path="/finance-overview" element={<FinanceOverviewPage />} />
         <Route path="/bank-accounts" element={<BankAccountsPage />} />
         <Route path="/fund-transfers" element={<Navigate to="/bank-accounts?tab=transfers" replace />} />
         <Route path="/expenses" element={<ExpensesPage />} />
@@ -209,7 +212,7 @@ function App() {
         <Route path="/loans" element={<LoansPage />} />
         <Route path="/advances" element={<AdvancesPage />} />
         <Route path="/epf-etf" element={<EpfEtfPage />} />
-        <Route path="/payroll-payments" element={<PayrollPaymentsPage />} />
+        <Route path="/payroll-payments" element={<Navigate to="/payroll?tab=payments" replace />} />
         <Route path="/payroll" element={<PayrollsPage />} />
         <Route path="/payroll/:id" element={<PayrollDetailPage />} />
         <Route path="/payroll/:payrollId/payslip/:employeeId" element={<PayslipDetailPage />} />

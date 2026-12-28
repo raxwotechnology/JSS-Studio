@@ -14,6 +14,7 @@ const onError = (err) => toast.error(err.response?.data?.message || 'Failed');
 export const useReturns = (filters = {}) => useQuery({ queryKey: ['returns', filters], queryFn: () => returnsApi.list(filters), placeholderData: (prev) => prev });
 export const useReturn = (id) => useQuery({ queryKey: ['return', id], queryFn: () => returnsApi.getById(id), enabled: !!id });
 export const useCreateReturn = () => { const qc = useQueryClient(); return useMutation({ mutationFn: returnsApi.create, onSuccess: success(qc, ['returns'], 'Return created'), onError }); };
+export const useUpdateReturn = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, data }) => returnsApi.update(id, data), onSuccess: success(qc, ['returns', 'return'], 'Return updated'), onError }); };
 export const useReturnActions = () => {
     const qc = useQueryClient();
     return {
@@ -38,14 +39,16 @@ export const useRecordCreditSalePayment = () => { const qc = useQueryClient(); r
 // Damages
 export const useDamages = (filters = {}) => useQuery({ queryKey: ['damages', filters], queryFn: () => damagesApi.list(filters), placeholderData: (prev) => prev });
 export const useDamage = (id) => useQuery({ queryKey: ['damage', id], queryFn: () => damagesApi.getById(id), enabled: !!id });
-export const useCreateDamage = () => { const qc = useQueryClient(); return useMutation({ mutationFn: damagesApi.create, onSuccess: success(qc, ['damages', 'stock'], 'Damage recorded'), onError }); };
-export const useWriteOffDamage = () => { const qc = useQueryClient(); return useMutation({ mutationFn: damagesApi.writeOff, onSuccess: success(qc, ['damages'], 'Written off'), onError }); };
+export const useCreateDamage = () => { const qc = useQueryClient(); return useMutation({ mutationFn: damagesApi.create, onSuccess: success(qc, ['damages', 'damageSummary', 'stock'], 'Damage recorded'), onError }); };
+export const useWriteOffDamage = () => { const qc = useQueryClient(); return useMutation({ mutationFn: damagesApi.writeOff, onSuccess: success(qc, ['damages', 'damageSummary'], 'Written off'), onError }); };
 export const useDamageSummary = () => useQuery({ queryKey: ['damageSummary'], queryFn: damagesApi.summary });
 
 // Supplier Returns
 export const useSupplierReturns = (filters = {}) => useQuery({ queryKey: ['supplierReturns', filters], queryFn: () => supplierReturnsApi.list(filters) });
 export const useSupplierReturn = (id) => useQuery({ queryKey: ['supplierReturn', id], queryFn: () => supplierReturnsApi.getById(id), enabled: !!id });
 export const useCreateSupplierReturn = () => { const qc = useQueryClient(); return useMutation({ mutationFn: supplierReturnsApi.create, onSuccess: success(qc, ['supplierReturns'], 'Return created'), onError }); };
+export const useUpdateSupplierReturn = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, data }) => supplierReturnsApi.update(id, data), onSuccess: success(qc, ['supplierReturns', 'supplierReturn'], 'Return updated'), onError }); };
+export const useDeleteSupplierReturn = () => { const qc = useQueryClient(); return useMutation({ mutationFn: supplierReturnsApi.delete, onSuccess: success(qc, ['supplierReturns'], 'Return deleted'), onError }); };
 export const useSendSupplierReturn = () => { const qc = useQueryClient(); return useMutation({ mutationFn: supplierReturnsApi.send, onSuccess: success(qc, ['supplierReturns', 'supplierReturn', 'stock'], 'Sent'), onError }); };
 export const useRecordSupplierCredit = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, data }) => supplierReturnsApi.recordCredit(id, data), onSuccess: success(qc, ['supplierReturns', 'supplierReturn'], 'Credit recorded'), onError }); };
 

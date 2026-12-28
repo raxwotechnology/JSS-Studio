@@ -23,15 +23,18 @@ export const useLeavePatternsReport = (params = {}) => useQuery({ queryKey: ['le
 export const usePayrollSummaryReport = (params = {}) => useQuery({ queryKey: ['payrollSummaryReport', params], queryFn: () => hrReportsApi.payrollSummary(params) });
 
 // Dashboard
-export const useDashboardKpis = () => useQuery({
-    queryKey: ['dashboardKpis'],
-    queryFn: dashboardApi.kpis,
+export const useDashboardKpis = (params = {}) => useQuery({
+    queryKey: ['dashboardKpis', params],
+    queryFn: () => dashboardApi.kpis(params),
     refetchInterval: 60000, // refresh every minute
 });
-export const useRevenueChart = (months = 6) => useQuery({
-    queryKey: ['revenueChart', months],
-    queryFn: () => dashboardApi.revenueChart(months),
-});
+export const useRevenueChart = (params = { months: 6 }) => {
+    const query = typeof params === 'number' ? { months: params } : params;
+    return useQuery({
+        queryKey: ['revenueChart', query],
+        queryFn: () => dashboardApi.revenueChart(query),
+    });
+};
 export const useTopProducts = (params = {}) => useQuery({
     queryKey: ['topProducts', params],
     queryFn: () => dashboardApi.topProducts(params),

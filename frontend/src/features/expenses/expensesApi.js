@@ -9,6 +9,10 @@ export const expensesApi = {
         const res = await api.get('/expenses', { params });
         return res.data;
     },
+    update: async (id, data) => {
+        const res = await api.put(`/expenses/${id}`, data);
+        return res.data;
+    },
     delete: async (id) => {
         const res = await api.delete(`/expenses/${id}`);
         return res.data;

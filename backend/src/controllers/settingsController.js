@@ -34,7 +34,8 @@ export const updateCompanySettings = asyncHandler(async (req, res) => {
 
     const {
         companyName, address, phone, email, website, taxRegistrationNumber, receiptFooterMessage,
-        logoUrl, tagline, systemSubtitle
+        logoUrl, tagline, systemSubtitle,
+        letterhead, docColors, documents, formatting, signatures, map,
     } = req.body;
 
     if (companyName !== undefined) settings.companyName = companyName;
@@ -47,6 +48,25 @@ export const updateCompanySettings = asyncHandler(async (req, res) => {
     if (logoUrl !== undefined) settings.logoUrl = logoUrl;
     if (tagline !== undefined) settings.tagline = tagline;
     if (systemSubtitle !== undefined) settings.systemSubtitle = systemSubtitle;
+
+    if (letterhead && typeof letterhead === 'object') {
+        settings.letterhead = { ...(settings.letterhead?.toObject?.() || settings.letterhead || {}), ...letterhead };
+    }
+    if (docColors && typeof docColors === 'object') {
+        settings.docColors = { ...(settings.docColors?.toObject?.() || settings.docColors || {}), ...docColors };
+    }
+    if (documents && typeof documents === 'object') {
+        settings.documents = { ...(settings.documents?.toObject?.() || settings.documents || {}), ...documents };
+    }
+    if (formatting && typeof formatting === 'object') {
+        settings.formatting = { ...(settings.formatting?.toObject?.() || settings.formatting || {}), ...formatting };
+    }
+    if (signatures && typeof signatures === 'object') {
+        settings.signatures = { ...(settings.signatures?.toObject?.() || settings.signatures || {}), ...signatures };
+    }
+    if (map && typeof map === 'object') {
+        settings.map = { ...(settings.map?.toObject?.() || settings.map || {}), ...map };
+    }
 
     const updatedSettings = await settings.save();
     res.status(200).json({ success: true, data: updatedSettings });
@@ -77,6 +97,8 @@ export const getSmsSettings = asyncHandler(async (req, res) => {
             smsUserId: env.userId || settings.smsUserId || '',
             smsApiKey: env.apiKey || settings.smsApiKey || '',
             smsSenderId: env.senderId || settings.smsSenderId || '',
+            smsInvoiceTemplate: settings.smsInvoiceTemplate || '',
+            smsPaymentTemplate: settings.smsPaymentTemplate || '',
             managedByEnv: {
                 smsBaseUrl: Boolean(env.baseUrl),
                 smsUserId: Boolean(env.userId),
@@ -97,13 +119,18 @@ export const updateSmsSettings = asyncHandler(async (req, res) => {
         settings = new CompanySettings();
     }
 
-    const { smsEnabled, smsBaseUrl, smsUserId, smsApiKey, smsSenderId } = req.body;
+    const {
+        smsEnabled, smsBaseUrl, smsUserId, smsApiKey, smsSenderId,
+        smsInvoiceTemplate, smsPaymentTemplate,
+    } = req.body;
 
     if (smsEnabled !== undefined) settings.smsEnabled = Boolean(smsEnabled);
     if (smsBaseUrl !== undefined) settings.smsBaseUrl = smsBaseUrl;
     if (smsUserId !== undefined) settings.smsUserId = smsUserId;
     if (smsApiKey !== undefined) settings.smsApiKey = smsApiKey;
     if (smsSenderId !== undefined) settings.smsSenderId = String(smsSenderId).trim();
+    if (smsInvoiceTemplate !== undefined) settings.smsInvoiceTemplate = String(smsInvoiceTemplate);
+    if (smsPaymentTemplate !== undefined) settings.smsPaymentTemplate = String(smsPaymentTemplate);
 
     await settings.save();
 
@@ -116,6 +143,8 @@ export const updateSmsSettings = asyncHandler(async (req, res) => {
             smsUserId: settings.smsUserId,
             smsApiKey: settings.smsApiKey,
             smsSenderId: settings.smsSenderId,
+            smsInvoiceTemplate: settings.smsInvoiceTemplate || '',
+            smsPaymentTemplate: settings.smsPaymentTemplate || '',
         },
     });
 });
@@ -146,6 +175,8 @@ export const getEmailSettings = asyncHandler(async (req, res) => {
             smtpUser: env.user || settings.smtpUser || '',
             hasSmtpPass: Boolean(env.pass || settings.smtpPass),
             smtpFrom: env.from || settings.smtpFrom || '',
+            emailResetSubject: settings.emailResetSubject || '',
+            emailResetBody: settings.emailResetBody || '',
         },
     });
 });
@@ -158,7 +189,10 @@ export const updateEmailSettings = asyncHandler(async (req, res) => {
     let settings = await CompanySettings.findOne().select('+smtpUser +smtpPass');
     if (!settings) settings = new CompanySettings();
 
-    const { passwordResetEmail, smtpEnabled, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom } = req.body;
+    const {
+        passwordResetEmail, smtpEnabled, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom,
+        emailResetSubject, emailResetBody,
+    } = req.body;
 
     if (passwordResetEmail !== undefined) {
         settings.passwordResetEmail = String(passwordResetEmail || '').trim().toLowerCase();
@@ -172,6 +206,8 @@ export const updateEmailSettings = asyncHandler(async (req, res) => {
         settings.smtpPass = String(smtpPass).trim();
     }
     if (smtpFrom !== undefined) settings.smtpFrom = String(smtpFrom || '').trim();
+    if (emailResetSubject !== undefined) settings.emailResetSubject = String(emailResetSubject);
+    if (emailResetBody !== undefined) settings.emailResetBody = String(emailResetBody);
 
     await settings.save();
 
@@ -186,6 +222,8 @@ export const updateEmailSettings = asyncHandler(async (req, res) => {
             smtpUser: settings.smtpUser,
             hasSmtpPass: Boolean(settings.smtpPass),
             smtpFrom: settings.smtpFrom,
+            emailResetSubject: settings.emailResetSubject || '',
+            emailResetBody: settings.emailResetBody || '',
         },
     });
 });

@@ -105,42 +105,32 @@ export default function CustomersPage() {
         {
             key: 'displayName', label: 'Customer',
             render: (r) => (
-                <div>
-                    <p className="font-medium text-gray-900 flex items-center gap-2">
-                        {r.displayName}
-                        {r.creditStatus?.onCreditHold && (
-                            <span title="On credit hold"><Ban size={14} className="text-red-500" /></span>
-                        )}
-                        {r.creditStatus?.isOverdue && (
-                            <span title="Overdue"><AlertTriangle size={14} className="text-amber-500" /></span>
-                        )}
-                    </p>
-                    {r.companyName && r.companyName !== r.displayName && (
-                        <p className="text-xs text-gray-500">{r.companyName}</p>
+                <p className="text-[15px] font-normal text-gray-900 flex items-center gap-2 whitespace-nowrap">
+                    {r.displayName}
+                    {r.creditStatus?.onCreditHold && (
+                        <span title="On credit hold"><Ban size={15} className="text-red-500" /></span>
                     )}
-                </div>
+                    {r.creditStatus?.isOverdue && (
+                        <span title="Overdue"><AlertTriangle size={15} className="text-amber-500" /></span>
+                    )}
+                </p>
             ),
         },
         {
             key: 'contact', label: 'Contact',
-            render: (r) => (
-                <div className="text-xs">
-                    {r.primaryContact?.name && <p className="text-gray-900">{r.primaryContact.name}</p>}
-                    {(r.primaryContact?.phone || r.primaryContact?.mobile) && (
-                        <p className="text-gray-500">{r.primaryContact.phone || r.primaryContact.mobile}</p>
-                    )}
-                    {!r.primaryContact?.name && !r.primaryContact?.phone && !r.primaryContact?.mobile && (
-                        <span className="text-gray-400">—</span>
-                    )}
-                </div>
-            ),
+            render: (r) => {
+                const phone = r.primaryContact?.phone || r.primaryContact?.mobile;
+                return phone
+                    ? <span className="text-sm text-gray-800 whitespace-nowrap">{phone}</span>
+                    : <span className="text-sm text-gray-400">—</span>;
+            },
         },
         {
             key: 'email', label: 'Email',
             render: (r) => (
                 r.primaryContact?.email
-                    ? <span className="text-xs text-gray-700 break-all">{r.primaryContact.email}</span>
-                    : <span className="text-xs text-gray-400">—</span>
+                    ? <span className="text-sm text-gray-800 whitespace-nowrap">{r.primaryContact.email}</span>
+                    : <span className="text-sm text-gray-400">—</span>
             ),
         },
         {
@@ -148,12 +138,12 @@ export default function CustomersPage() {
             render: (r) => {
                 const addr = r.billingAddress;
                 const hasStreetOrCity = addr?.line1 || addr?.line2 || addr?.city || addr?.postalCode;
-                if (!hasStreetOrCity) return <span className="text-xs text-gray-400">—</span>;
+                if (!hasStreetOrCity) return <span className="text-sm text-gray-400">—</span>;
                 const line = [addr.line1, addr.line2, addr.city, addr.postalCode, addr.country]
                     .filter(Boolean)
                     .join(', ');
                 return (
-                    <span className="text-xs text-gray-700 block max-w-[200px] leading-snug" title={line}>
+                    <span className="text-sm text-gray-800 block max-w-[220px] leading-snug" title={line}>
                         {line}
                     </span>
                 );
@@ -163,8 +153,8 @@ export default function CustomersPage() {
             key: 'branchId', label: 'Branch',
             render: (r) => (
                 r.branchId?.name
-                    ? <Badge variant="info" size="sm">{r.branchId.name}</Badge>
-                    : <span className="text-xs text-gray-400">—</span>
+                    ? <Badge variant="info">{r.branchId.name}</Badge>
+                    : <span className="text-sm text-gray-400">—</span>
             ),
         },
         {
@@ -172,8 +162,8 @@ export default function CustomersPage() {
             render: (r) => {
                 const text = formatDate(r.createdAt);
                 return text
-                    ? <span className="text-xs text-gray-700 whitespace-nowrap">{text}</span>
-                    : <span className="text-xs text-gray-400">—</span>;
+                    ? <span className="text-sm text-gray-800 whitespace-nowrap">{text}</span>
+                    : <span className="text-sm text-gray-400">—</span>;
             },
         },
         {
@@ -181,17 +171,17 @@ export default function CustomersPage() {
             render: (r) => {
                 const text = formatDate(getLastVisitDate(r));
                 return text
-                    ? <span className="text-xs text-gray-700 whitespace-nowrap">{text}</span>
-                    : <span className="text-xs text-gray-400 whitespace-nowrap">—</span>;
+                    ? <span className="text-sm text-gray-800 whitespace-nowrap">{text}</span>
+                    : <span className="text-sm text-gray-400 whitespace-nowrap">—</span>;
             },
         },
         {
             key: 'creditStatus', label: 'Outstanding',
             render: (r) => {
                 const bal = r.creditStatus?.currentBalance || 0;
-                if (bal === 0) return <span className="text-gray-400 text-xs">—</span>;
+                if (bal === 0) return <span className="text-gray-400 text-sm">—</span>;
                 return (
-                    <span className={r.creditStatus.isOverdue ? 'text-red-600 font-medium' : 'text-gray-900'}>
+                    <span className={`text-sm font-semibold ${r.creditStatus.isOverdue ? 'text-red-600' : 'text-gray-900'}`}>
                         LKR {formatMoney(bal)}
                     </span>
                 );
@@ -268,13 +258,13 @@ export default function CustomersPage() {
     ];
     const exportSections = [{
         title: 'Customers',
-        headers: ['Customer', 'Contact', 'Phone', 'Email', 'Address', 'Branch', 'Registered', 'Last Visit', 'Outstanding (LKR)', 'Status'],
+        headers: ['Customer', 'Company', 'Phone', 'Email', 'Address', 'Branch', 'Registered', 'Last Visit', 'Outstanding (LKR)', 'Status'],
         rows: customers.map((r) => {
             const addr = r.billingAddress;
             const addrText = [addr?.line1, addr?.line2, addr?.city, addr?.postalCode].filter(Boolean).join(', ');
             return [
                 r.displayName || '',
-                r.primaryContact?.name || '',
+                r.companyName || '',
                 r.primaryContact?.phone || r.primaryContact?.mobile || '',
                 r.primaryContact?.email || '',
                 addrText,
@@ -312,6 +302,35 @@ export default function CustomersPage() {
                 }
             />
 
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Total Customers</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">{total}</p>
+                    <p className="text-xs opacity-75 mt-0.5">All records</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Active</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        {customers.filter((c) => c.status === 'active').length}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">On this page</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-yellow-50 text-yellow-700 border-yellow-200 min-w-0">
+                    <p className="text-xs font-medium">On Hold / Overdue</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        {customers.filter((c) => c.status === 'on_hold' || c.creditStatus?.onCreditHold || c.creditStatus?.isOverdue).length}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Need attention</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-red-50 text-red-700 border-red-200 min-w-0">
+                    <p className="text-xs font-medium">Total Outstanding</p>
+                    <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5 truncate">
+                        LKR {formatMoney(customers.reduce((s, c) => s + (c.creditStatus?.currentBalance || 0), 0))}
+                    </p>
+                    <p className="text-xs opacity-75 mt-0.5">Balance due</p>
+                </div>
+            </div>
+
             <Card>
                 <div className="p-4 border-b border-gray-200 space-y-3">
                     <div className="flex flex-wrap gap-3">
@@ -325,17 +344,19 @@ export default function CustomersPage() {
                                 onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
                             />
                         </div>
-                        <div className="w-44">
+                        <div className="w-40">
                             <Select
                                 placeholder="All Branches"
+                                selectClassName="text-[13px] py-2"
                                 options={branchOptions}
                                 value={filters.branchId}
                                 onChange={(e) => setFilters((f) => ({ ...f, branchId: e.target.value, page: 1 }))}
                             />
                         </div>
-                        <div className="w-40">
+                        <div className="w-36">
                             <Select
                                 placeholder="All Statuses"
+                                selectClassName="text-[13px] py-2"
                                 options={[
                                     { value: 'active', label: 'Active' },
                                     { value: 'prospect', label: 'Prospect' },
@@ -350,9 +371,10 @@ export default function CustomersPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
-                        <div className="w-40">
+                        <div className="w-36">
                             <Select
                                 placeholder="All Types"
+                                selectClassName="text-[13px] py-2"
                                 options={[
                                     { value: 'individual', label: 'Individual' },
                                     { value: 'company', label: 'Company' },
@@ -361,9 +383,10 @@ export default function CustomersPage() {
                                 onChange={(e) => setFilters((f) => ({ ...f, customerType: e.target.value, page: 1 }))}
                             />
                         </div>
-                        <div className="w-40">
+                        <div className="w-36">
                             <Select
                                 placeholder="All Terms"
+                                selectClassName="text-[13px] py-2"
                                 options={[
                                     { value: 'cod', label: 'COD' },
                                     { value: 'advance', label: 'Advance' },

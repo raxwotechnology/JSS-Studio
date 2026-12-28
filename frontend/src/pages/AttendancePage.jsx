@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Calendar as CalendarIcon, ShieldCheck } from 'lucide-react';
+import { Plus, Calendar as CalendarIcon, ShieldCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../store/authStore';
 
@@ -127,7 +127,7 @@ export default function AttendancePage() {
                             disabled={attendance.length === 0}
                         />
                         {canManagePolicies && (
-                            <Button variant="outline" onClick={() => navigate('/attendance-policies')}>
+                            <Button variant="outline" onClick={() => navigate('/hr-operations?tab=att_policies')}>
                                 <ShieldCheck size={16} className="mr-1.5" /> Attendance Policies
                             </Button>
                         )}
@@ -146,6 +146,20 @@ export default function AttendancePage() {
                         <Select placeholder="All Departments" options={deptOptions}
                             value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} />
                     </div>
+                    {(departmentId || selectedDate !== new Date().toISOString().slice(0, 10)) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setSelectedDate(new Date().toISOString().slice(0, 10));
+                                setDepartmentId('');
+                            }}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
                 {attendance.length === 0
                     ? <EmptyState icon={CalendarIcon} title="No attendance recorded" description="Click 'Bulk Mark Attendance' to record for today"

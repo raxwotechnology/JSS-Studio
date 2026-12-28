@@ -202,6 +202,47 @@ export const getGrnById = asyncHandler(async (req, res) => {
 });
 
 /**
+ * Update GRN metadata (supplier invoice/delivery note, date, transport, notes).
+ * Stock quantities are kept intact to preserve inventory audit integrity.
+ */
+export const updateGrn = asyncHandler(async (req, res) => {
+    const grn = await GoodsReceiptNote.findById(req.params.id);
+    if (!grn) { res.status(404); throw new Error('GRN not found'); }
+    if (grn.status === 'cancelled') {
+        res.status(400); throw new Error('Cannot edit a cancelled GRN');
+    }
+
+    const {
+        receiptDate,
+        supplierDeliveryNoteNumber,
+        supplierInvoiceNumber,
+        vehicleNumber,
+        driverName,
+        transportCompany,
+        notes,
+        discrepancyNotes,
+    } = req.body;
+
+    if (receiptDate !== undefined) grn.receiptDate = receiptDate ? new Date(receiptDate) : grn.receiptDate;
+    if (supplierDeliveryNoteNumber !== undefined) grn.supplierDeliveryNoteNumber = supplierDeliveryNoteNumber;
+    if (supplierInvoiceNumber !== undefined) grn.supplierInvoiceNumber = supplierInvoiceNumber;
+    if (vehicleNumber !== undefined) grn.vehicleNumber = vehicleNumber;
+    if (driverName !== undefined) grn.driverName = driverName;
+    if (transportCompany !== undefined) grn.transportCompany = transportCompany;
+    if (notes !== undefined) grn.notes = notes;
+    if (discrepancyNotes !== undefined) grn.discrepancyNotes = discrepancyNotes;
+
+    await grn.save();
+
+    const populated = await GoodsReceiptNote.findById(grn._id)
+        .populate('purchaseOrderId', 'poNumber poDate')
+        .populate('supplierId', 'displayName supplierCode')
+        .populate('warehouseId', 'name warehouseCode');
+
+    res.json({ success: true, message: 'GRN updated', data: populated });
+});
+
+/**
  * Cancel a GRN — reverses stock increase and updates linked PO.
  */
 export const cancelGrn = asyncHandler(async (req, res) => {

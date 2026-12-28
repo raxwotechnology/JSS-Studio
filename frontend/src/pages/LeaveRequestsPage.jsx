@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, CheckCircle, XCircle, Ban, Plane, ShieldCheck } from 'lucide-react';
+import { Plus, CheckCircle, XCircle, Ban, Plane, ShieldCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 
@@ -159,7 +159,7 @@ export default function LeaveRequestsPage() {
                             disabled={leaves.length === 0}
                         />
                         {canApprove && (
-                            <Button variant="outline" onClick={() => navigate('/leave-policies')}>
+                            <Button variant="outline" onClick={() => navigate('/hr-operations?tab=leave_policies')}>
                                 <ShieldCheck size={16} className="mr-1.5" /> Leave Policies
                             </Button>
                         )}
@@ -181,6 +181,17 @@ export default function LeaveRequestsPage() {
                             ]}
                             value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))} />
                     </div>
+                    {filters.status && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFilters({ status: '', page: 1, limit: 20 })}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
                 {leaves.length === 0
                     ? <EmptyState icon={Plane} title="No leave requests" description="Submit a leave request" />

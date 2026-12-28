@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, FileCheck, CheckCircle, XCircle, AlertCircle, Clock, ExternalLink, Trash2 } from 'lucide-react';
+import { Plus, Search, FileCheck, CheckCircle, XCircle, AlertCircle, Clock, ExternalLink, Trash2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import PageHeader from '../components/ui/PageHeader';
@@ -35,7 +35,7 @@ const initialChequeForm = () => ({
 export default function ChequesPage() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const [filters, setFilters] = useState({ status: '', direction: '', search: '', page: 1, limit: 15 });
+    const [filters, setFilters] = useState({ status: '', direction: '', search: '', startDate: '', endDate: '', page: 1, limit: 15 });
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [addForm, setAddForm] = useState(initialChequeForm);
     const [statusModal, setStatusModal] = useState(null);
@@ -64,10 +64,21 @@ export default function ChequesPage() {
     const customerOptions = (customersData?.data || []).map((c) => ({ value: c._id, label: c.displayName }));
     const supplierOptions = (suppliersData?.data || []).map((s) => ({ value: s._id, label: s.displayName }));
 
+    const hasDateFilter = Boolean(filters.startDate || filters.endDate);
+    const hasFilters = Boolean(filters.status || filters.direction || filters.search || hasDateFilter);
+
     const { data, isLoading } = useQuery({
-        queryKey: ['cheques', filters],
+        queryKey: ['cheques', filters.status, filters.direction, filters.search, hasDateFilter ? 1 : filters.page, hasDateFilter ? 1000 : filters.limit],
         queryFn: async () => {
-            const { data } = await api.get('/cheques', { params: filters });
+            const { data } = await api.get('/cheques', {
+                params: {
+                    status: filters.status || undefined,
+                    direction: filters.direction || undefined,
+                    search: filters.search || undefined,
+                    page: hasDateFilter ? 1 : filters.page,
+                    limit: hasDateFilter ? 1000 : filters.limit,
+                },
+            });
             return data;
         }
     });
@@ -105,7 +116,14 @@ export default function ChequesPage() {
         onError: (err) => toast.error(err.response?.data?.message || 'Delete failed')
     });
 
-    const cheques = data?.data || [];
+    const rawCheques = data?.data || [];
+    const cheques = useMemo(() => {
+        return rawCheques.filter((r) => {
+            if (filters.startDate && new Date(r.chequeDate) < new Date(`${filters.startDate}T00:00:00`)) return false;
+            if (filters.endDate && new Date(r.chequeDate) > new Date(`${filters.endDate}T23:59:59.999`)) return false;
+            return true;
+        });
+    }, [rawCheques, filters.startDate, filters.endDate]);
     const fmt = (n) => new Intl.NumberFormat('en-LK', { style: 'currency', currency: 'LKR' }).format(n || 0);
 
     const columns = [
@@ -255,58 +273,112 @@ export default function ChequesPage() {
                 }
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <Card className="p-4 flex items-center gap-4">
-                    <div className="p-3 bg-blue-50 text-blue-600 rounded-xl"><Clock size={24} /></div>
-                    <div><p className="text-xs text-gray-500 uppercase font-bold">Pending</p><p className="text-xl font-bold">{cheques.filter(c => c.status === 'pending').length}</p></div>
-                </Card>
-                <Card className="p-4 flex items-center gap-4">
-                    <div className="p-3 bg-green-50 text-green-600 rounded-xl"><CheckCircle size={24} /></div>
-                    <div><p className="text-xs text-gray-500 uppercase font-bold">Cleared</p><p className="text-xl font-bold">{cheques.filter(c => c.status === 'cleared').length}</p></div>
-                </Card>
-                <Card className="p-4 flex items-center gap-4">
-                    <div className="p-3 bg-red-50 text-red-600 rounded-xl"><XCircle size={24} /></div>
-                    <div><p className="text-xs text-gray-500 uppercase font-bold">Bounced</p><p className="text-xl font-bold">{cheques.filter(c => c.status === 'bounced').length}</p></div>
-                </Card>
-                <Card className="p-4 flex items-center gap-4">
-                    <div className="p-3 bg-amber-50 text-amber-600 rounded-xl"><AlertCircle size={24} /></div>
-                    <div><p className="text-xs text-gray-500 uppercase font-bold">Incoming</p><p className="text-xl font-bold">{cheques.filter(c => c.direction === 'incoming').length}</p></div>
-                </Card>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 flex items-center gap-3 min-w-0">
+                    <div className="p-2 bg-blue-100/80 text-blue-700 rounded-lg shrink-0"><Clock size={18} /></div>
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium">Pending</p>
+                        <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5">{cheques.filter(c => c.status === 'pending').length}</p>
+                        <p className="text-xs opacity-75">Awaiting clear</p>
+                    </div>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 flex items-center gap-3 min-w-0">
+                    <div className="p-2 bg-green-100/80 text-green-700 rounded-lg shrink-0"><CheckCircle size={18} /></div>
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium">Cleared</p>
+                        <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5">{cheques.filter(c => c.status === 'cleared').length}</p>
+                        <p className="text-xs opacity-75">Completed</p>
+                    </div>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-red-50 text-red-700 border-red-200 flex items-center gap-3 min-w-0">
+                    <div className="p-2 bg-red-100/80 text-red-700 rounded-lg shrink-0"><XCircle size={18} /></div>
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium">Bounced</p>
+                        <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5">{cheques.filter(c => c.status === 'bounced').length}</p>
+                        <p className="text-xs opacity-75">Returned</p>
+                    </div>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-yellow-50 text-yellow-700 border-yellow-200 flex items-center gap-3 min-w-0">
+                    <div className="p-2 bg-yellow-100/80 text-yellow-700 rounded-lg shrink-0"><AlertCircle size={18} /></div>
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium">Incoming</p>
+                        <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5">{cheques.filter(c => c.direction === 'incoming').length}</p>
+                        <p className="text-xs opacity-75">Received cheques</p>
+                    </div>
+                </div>
             </div>
 
             <Card>
-                <div className="p-4 border-b flex flex-wrap gap-4">
-                    <div className="relative flex-1 min-w-[200px]">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                        <input 
-                            type="text" 
-                            placeholder="Search cheques..." 
-                            className="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 outline-none"
-                            value={filters.search}
-                            onChange={(e) => setFilters({...filters, search: e.target.value, page: 1})}
+                <div className="p-4 border-b border-gray-200 flex flex-wrap lg:flex-nowrap gap-2.5 items-end">
+                    <div className="flex-1 min-w-[160px]">
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">Search</label>
+                        <div className="relative">
+                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
+                            <input
+                                type="text"
+                                placeholder="Search cheques..."
+                                className="w-full h-[38px] pl-8 pr-2.5 border border-gray-300 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                                value={filters.search}
+                                onChange={(e) => setFilters({ ...filters, search: e.target.value, page: 1 })}
+                            />
+                        </div>
+                    </div>
+                    <div className="w-[132px] shrink-0">
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">From Date</label>
+                        <input
+                            type="date"
+                            className="w-full h-[38px] px-2 border border-gray-300 rounded-lg text-[12px] focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                            value={filters.startDate}
+                            onChange={(e) => setFilters({ ...filters, startDate: e.target.value, page: 1 })}
                         />
                     </div>
-                    <Select 
-                        className="w-40"
-                        options={[
-                            { value: '', label: 'All Statuses' },
-                            { value: 'pending', label: 'Pending' },
-                            { value: 'cleared', label: 'Cleared' },
-                            { value: 'bounced', label: 'Bounced' },
-                        ]}
-                        value={filters.status}
-                        onChange={(e) => setFilters({...filters, status: e.target.value, page: 1})}
-                    />
-                    <Select 
-                        className="w-40"
-                        options={[
-                            { value: '', label: 'All Types' },
-                            { value: 'incoming', label: 'Incoming' },
-                            { value: 'outgoing', label: 'Outgoing' },
-                        ]}
-                        value={filters.direction}
-                        onChange={(e) => setFilters({...filters, direction: e.target.value, page: 1})}
-                    />
+                    <div className="w-[132px] shrink-0">
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">To Date</label>
+                        <input
+                            type="date"
+                            className="w-full h-[38px] px-2 border border-gray-300 rounded-lg text-[12px] focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
+                            value={filters.endDate}
+                            onChange={(e) => setFilters({ ...filters, endDate: e.target.value, page: 1 })}
+                        />
+                    </div>
+                    <div className="w-[140px] shrink-0">
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">Status</label>
+                        <Select
+                            placeholder="All Statuses"
+                            selectClassName="text-[12px] py-1.5 h-[38px]"
+                            options={[
+                                { value: 'pending', label: 'Pending' },
+                                { value: 'cleared', label: 'Cleared' },
+                                { value: 'bounced', label: 'Bounced' },
+                            ]}
+                            value={filters.status}
+                            onChange={(e) => setFilters({ ...filters, status: e.target.value, page: 1 })}
+                        />
+                    </div>
+                    <div className="w-[132px] shrink-0">
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">Type</label>
+                        <Select
+                            placeholder="All Types"
+                            selectClassName="text-[12px] py-1.5 h-[38px]"
+                            options={[
+                                { value: 'incoming', label: 'Incoming' },
+                                { value: 'outgoing', label: 'Outgoing' },
+                            ]}
+                            value={filters.direction}
+                            onChange={(e) => setFilters({ ...filters, direction: e.target.value, page: 1 })}
+                        />
+                    </div>
+                    {hasFilters && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            title="Clear Filters"
+                            onClick={() => setFilters({ status: '', direction: '', search: '', startDate: '', endDate: '', page: 1, limit: 15 })}
+                            className="h-[38px] px-2.5 shrink-0 text-red-600 border-red-200 hover:bg-red-50"
+                        >
+                            <X size={14} />
+                        </Button>
+                    )}
                 </div>
                 
                 {isLoading ? (

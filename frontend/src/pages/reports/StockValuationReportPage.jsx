@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download } from 'lucide-react';
+import { ArrowLeft, Download, X } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 
 import PageHeader from '../../components/ui/PageHeader';
@@ -89,9 +89,22 @@ export default function StockValuationReportPage() {
                 } />
 
             <Card className="p-4 mb-4">
-                <div className="w-64">
-                    <Select label="Warehouse" options={warehouseOptions}
-                        value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} />
+                <div className="flex flex-wrap items-end gap-3">
+                    <div className="w-64">
+                        <Select label="Warehouse" options={warehouseOptions}
+                            value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} />
+                    </div>
+                    {warehouseId && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setWarehouseId('')}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
             </Card>
 

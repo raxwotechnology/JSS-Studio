@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Printer, FileText } from 'lucide-react';
+import { ArrowLeft, Printer, FileText, History } from 'lucide-react';
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -73,10 +73,13 @@ export default function PayslipDetailPage() {
                         <Button variant="outline" onClick={() => navigate(`/payroll/${payrollId}`)}>
                             <ArrowLeft size={16} className="mr-1.5" /> Back
                         </Button>
+                        <Button variant="outline" onClick={() => navigate(`/payroll?employeeId=${employeeId}`)}>
+                            <History size={16} className="mr-1.5" /> Full History
+                        </Button>
                         <Button variant="outline" onClick={() => window.print()}>
                             <Printer size={16} className="mr-1.5" /> Print
                         </Button>
-                        <Button variant="primary" onClick={handleDownloadPdf}>
+                        <Button variant="danger" onClick={handleDownloadPdf}>
                             <FileText size={16} className="mr-1.5" /> Download PDF
                         </Button>
                     </div>

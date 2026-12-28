@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 
 import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
@@ -86,9 +86,23 @@ export default function StockMovementReportPage() {
                 } />
 
             <Card className="p-4 mb-4">
-                <div className="flex gap-3">
+                <div className="flex flex-wrap items-end gap-3">
                     <div className="w-40"><Input label="From" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
                     <div className="w-40"><Input label="To" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
+                    {(startDate !== weekAgo || endDate !== new Date().toISOString().slice(0, 10)) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setStartDate(weekAgo);
+                                setEndDate(new Date().toISOString().slice(0, 10));
+                            }}
+                            className="h-[38px]"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
             </Card>
 

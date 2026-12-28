@@ -71,5 +71,6 @@ export const payrollApi = {
     },
     getEpfEtf: async (params = {}) => (await api.get('/payroll/epf-etf', { params })).data,
     getPayments: async (params = {}) => (await api.get('/payroll/payments', { params })).data,
+    getEmployeeHistory: async (employeeId) => (await api.get(`/payroll/employee-history/${employeeId}`)).data,
     getPayslip: async (payrollId, employeeId) => (await api.get(`/payroll/${payrollId}/payslip/${employeeId}`)).data,
 };

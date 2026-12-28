@@ -8,10 +8,15 @@ export const createCheque = asyncHandler(async (req, res) => {
 });
 
 export const getCheques = asyncHandler(async (req, res) => {
-    const { status, direction, search, page = 1, limit = 20 } = req.query;
+    const { status, direction, search, startDate, endDate, page = 1, limit = 20 } = req.query;
     const filter = {};
     if (status) filter.status = status;
     if (direction) filter.direction = direction;
+    if (startDate || endDate) {
+        filter.chequeDate = {};
+        if (startDate) filter.chequeDate.$gte = new Date(startDate);
+        if (endDate) filter.chequeDate.$lte = new Date(endDate);
+    }
     if (search) {
         filter.$or = [
             { chequeNumber: { $regex: search, $options: 'i' } },

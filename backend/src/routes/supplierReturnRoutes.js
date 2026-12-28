@@ -1,6 +1,7 @@
 import express from 'express';
 import {
     createSupplierReturn, getSupplierReturns, getSupplierReturnById,
+    updateSupplierReturn, deleteSupplierReturn,
     sendSupplierReturn, recordSupplierCredit,
 } from '../controllers/supplierReturnController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
@@ -12,7 +13,10 @@ router.route('/')
     .get(getSupplierReturns)
     .post(authorize('admin', 'manager', 'accountant', 'warehouse_staff'), createSupplierReturn);
 
-router.route('/:id').get(getSupplierReturnById);
+router.route('/:id')
+    .get(getSupplierReturnById)
+    .put(authorize('admin', 'manager', 'accountant', 'warehouse_staff'), updateSupplierReturn)
+    .delete(authorize('admin', 'manager'), deleteSupplierReturn);
 router.patch('/:id/send', authorize('admin', 'manager', 'warehouse_staff'), sendSupplierReturn);
 router.patch('/:id/record-credit', authorize('admin', 'manager', 'accountant'), recordSupplierCredit);
 

@@ -8,6 +8,7 @@ import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import { productFormSchema } from './productSchemas';
 import {
     useCategories,
@@ -234,29 +235,35 @@ export default function ProductFormModal({ isOpen, onClose, product = null }) {
                                 error={otherCategoryError || errors.categoryId?.message}
                             />
 
-                            <Select
+                            <SearchableSelect
                                 label="Unit of Measure"
                                 required
                                 placeholder="Select unit..."
+                                searchPlaceholder="Search unit..."
                                 error={errors.unitOfMeasure?.message}
                                 options={uomOptions}
-                                {...register('unitOfMeasure')}
+                                value={watch('unitOfMeasure') || ''}
+                                onChange={(val) => setValue('unitOfMeasure', val, { shouldValidate: true })}
                             />
 
-                            <Select
+                            <SearchableSelect
                                 label="Brand"
                                 placeholder="Select brand (optional)"
+                                searchPlaceholder="Search brand..."
                                 error={errors.brandId?.message}
                                 options={brandOptions}
-                                {...register('brandId')}
+                                value={watch('brandId') || ''}
+                                onChange={(val) => setValue('brandId', val, { shouldValidate: true })}
                             />
 
-                            <Select
+                            <SearchableSelect
                                 label="Supplier"
                                 placeholder="Select supplier (optional)"
+                                searchPlaceholder="Search supplier..."
                                 error={errors.supplierId?.message}
                                 options={supplierOptions}
-                                {...register('supplierId')}
+                                value={watch('supplierId') || ''}
+                                onChange={(val) => setValue('supplierId', val, { shouldValidate: true })}
                             />
 
                             <Input

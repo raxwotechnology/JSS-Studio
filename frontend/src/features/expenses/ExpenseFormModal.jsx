@@ -23,7 +23,8 @@ const DEFAULT_CATEGORIES = [
     'General / Other',
 ];
 
-export default function ExpenseFormModal({ isOpen, onClose }) {
+export default function ExpenseFormModal({ isOpen, onClose, expense = null }) {
+    const isEdit = Boolean(expense?._id);
     const queryClient = useQueryClient();
     const [categoryInput, setCategoryInput] = useState('');
     const [showSuggestions, setShowSuggestions] = useState(false);
@@ -72,10 +73,38 @@ export default function ExpenseFormModal({ isOpen, onClose }) {
         if (!isOpen) {
             setCategoryInput('');
             setShowSuggestions(false);
+            return;
+        }
+        if (expense) {
+            setCategoryInput(expense.category || '');
+            reset({
+                date: expense.date ? new Date(expense.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                amount: expense.amount ?? '',
+                paymentMethod: expense.paymentMethod || 'cash',
+                bankAccountId: expense.bankAccountId?._id || expense.bankAccountId || '',
+                bankName: expense.bankName || '',
+                reference: expense.reference || '',
+                chequeNumber: expense.chequeNumber || '',
+                chequeDate: expense.chequeDate
+                    ? new Date(expense.chequeDate).toISOString().split('T')[0]
+                    : new Date().toISOString().split('T')[0],
+                description: expense.description || '',
+            });
         } else {
             setCategoryInput('');
+            reset({
+                date: new Date().toISOString().split('T')[0],
+                amount: '',
+                paymentMethod: 'cash',
+                bankAccountId: '',
+                bankName: '',
+                reference: '',
+                chequeNumber: '',
+                chequeDate: new Date().toISOString().split('T')[0],
+                description: '',
+            });
         }
-    }, [isOpen]);
+    }, [isOpen, expense, reset]);
 
     // Close suggestions on outside click
     useEffect(() => {
@@ -103,6 +132,21 @@ export default function ExpenseFormModal({ isOpen, onClose }) {
         onError: (err) => toast.error(err.response?.data?.message || 'Failed to record expense')
     });
 
+    const updateMutation = useMutation({
+        mutationFn: ({ id, data }) => expensesApi.update(id, data),
+        onSuccess: () => {
+            toast.success('Expense updated successfully');
+            queryClient.invalidateQueries(['expenses']);
+            queryClient.invalidateQueries(['expense-categories']);
+            queryClient.invalidateQueries(['pos-sessions', 'active']);
+            queryClient.invalidateQueries(['bank-accounts']);
+            onClose();
+        },
+        onError: (err) => toast.error(err.response?.data?.message || 'Failed to update expense')
+    });
+
+    const isSaving = createMutation.isPending || updateMutation.isPending;
+
     const onSubmit = (data) => {
         if (!categoryInput.trim()) {
             toast.error('Please enter a category');
@@ -128,11 +172,20 @@ export default function ExpenseFormModal({ isOpen, onClose }) {
             chequeNumber: data.paymentMethod === 'cheque' ? data.chequeNumber?.trim() || undefined : undefined,
             chequeDate: data.paymentMethod === 'cheque' ? data.chequeDate || undefined : undefined,
         };
-        createMutation.mutate(payload);
+        if (isEdit) {
+            updateMutation.mutate({ id: expense._id, data: payload });
+        } else {
+            createMutation.mutate(payload);
+        }
     };
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Record Expense" size="lg">
+        <Modal
+            isOpen={isOpen}
+            onClose={onClose}
+            title={isEdit ? `Edit Expense — ${expense.expenseNumber || ''}` : 'Record Expense'}
+            size="lg"
+        >
             <form onSubmit={handleSubmit(onSubmit)}>
                 <div className="p-6 space-y-4">
                     {/* Row 1: Date + Category */}
@@ -312,7 +365,9 @@ export default function ExpenseFormModal({ isOpen, onClose }) {
 
                 <div className="sticky bottom-0 flex justify-end gap-2.5 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-xl">
                     <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-                    <Button type="submit" variant="primary" loading={createMutation.isPending}>Record Expense</Button>
+                    <Button type="submit" variant="primary" loading={isSaving}>
+                        {isEdit ? 'Save Changes' : 'Record Expense'}
+                    </Button>
                 </div>
             </form>
         </Modal>

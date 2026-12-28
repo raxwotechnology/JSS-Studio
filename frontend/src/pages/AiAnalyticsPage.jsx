@@ -3,7 +3,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import {
     Sparkles, TrendingUp, AlertTriangle, Send, Bot, RefreshCw,
     CreditCard, ArrowUpRight, ArrowDownRight, Calendar, ChevronLeft,
-    ChevronRight, BarChart3, DollarSign, RotateCcw,
+    ChevronRight, BarChart3, DollarSign, RotateCcw, Search,
 } from 'lucide-react';
 import {
     ComposedChart, BarChart, Bar, Area, Line, XAxis, YAxis, CartesianGrid,
@@ -14,6 +14,7 @@ import toast from 'react-hot-toast';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import Select from '../components/ui/Select';
 import api from '../api/axios';
 
 const fmt = (n) =>
@@ -55,6 +56,16 @@ export default function AiAnalyticsPage() {
     const [selectedMonth, setSelectedMonth] = useState(currentMonthKey);
     const [horizonDays, setHorizonDays] = useState(30);
     const [question, setQuestion] = useState('');
+
+    // Table & panel filters
+    const [stockSearch, setStockSearch] = useState('');
+    const [stockRiskFilter, setStockRiskFilter] = useState('all');
+    const [stockReorderFilter, setStockReorderFilter] = useState('all');
+    const [trendSearch, setTrendSearch] = useState('');
+    const [trendFilter, setTrendFilter] = useState('all');
+    const [creditSearch, setCreditSearch] = useState('');
+    const [creditFilter, setCreditFilter] = useState('all');
+
     const [chatHistory, setChatHistory] = useState([
         {
             role: 'assistant',
@@ -118,6 +129,50 @@ export default function AiAnalyticsPage() {
     const backendMissingHistoricalSupport =
         selectedMonth !== currentMonthKey && ai && ai.isHistoricalMonth === undefined;
 
+    const allStockouts = ai?.stockoutPredictions || [];
+    const riskOptions = (() => {
+        const defaults = ['critical', 'warning', 'healthy'];
+        const found = Array.from(new Set(allStockouts.map((i) => i.risk).filter(Boolean)));
+        const merged = Array.from(new Set([...defaults, ...found]));
+        return [
+            { value: 'all', label: 'All Risks' },
+            ...merged.map((r) => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) })),
+        ];
+    })();
+    const filteredStockouts = allStockouts.filter((item) => {
+        const q = stockSearch.trim().toLowerCase();
+        const matchesSearch = !q
+            || item.name?.toLowerCase().includes(q)
+            || item.productCode?.toLowerCase().includes(q);
+        const matchesRisk = stockRiskFilter === 'all' || item.risk === stockRiskFilter;
+        const matchesReorder = stockReorderFilter === 'all'
+            || (stockReorderFilter === 'needed' ? Number(item.recommendedReorderQty || 0) > 0 : Number(item.recommendedReorderQty || 0) <= 0);
+        return matchesSearch && matchesRisk && matchesReorder;
+    });
+    const hasStockFilters = stockSearch.trim() !== '' || stockRiskFilter !== 'all' || stockReorderFilter !== 'all';
+
+    const allTrending = ai?.trendingProducts || [];
+    const filteredTrending = allTrending.filter((p) => {
+        const q = trendSearch.trim().toLowerCase();
+        const matchesSearch = !q || p.name?.toLowerCase().includes(q);
+        const matchesTrend = trendFilter === 'all'
+            || (trendFilter === 'up' ? Number(p.trendPct || 0) >= 0 : Number(p.trendPct || 0) < 0);
+        return matchesSearch && matchesTrend;
+    });
+
+    const allCredits = ai?.creditRisks || [];
+    const filteredCredits = allCredits.filter((c) => {
+        const q = creditSearch.trim().toLowerCase();
+        const matchesSearch = !q
+            || c.displayName?.toLowerCase().includes(q)
+            || c.customerCode?.toLowerCase().includes(q)
+            || c.primaryContact?.phone?.toLowerCase().includes(q);
+        const overdue = Number(c.creditStatus?.overdueAmount || 0) > 0;
+        const matchesStatus = creditFilter === 'all'
+            || (creditFilter === 'overdue' ? overdue : !overdue);
+        return matchesSearch && matchesStatus;
+    });
+
     const kpiCards = ai
         ? isHistorical
             ? [
@@ -125,32 +180,32 @@ export default function AiAnalyticsPage() {
                       label: `Revenue (${ai.selectedMonthLabel})`,
                       value: fmt(ai.kpis.monthRevenue),
                       subtext: `${ai.kpis.monthOrders} invoice${ai.kpis.monthOrders === 1 ? '' : 's'}`,
-                      accent: 'bg-indigo-500',
-                      iconColor: 'text-indigo-600',
+                      cardClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                      iconBg: 'bg-indigo-100/80 text-indigo-700',
                       icon: DollarSign,
                   },
                   {
                       label: 'Net Profit',
                       value: fmt(ai.kpis.monthProfit),
                       subtext: `Expenses: ${fmt(ai.kpis.monthExpenses)}`,
-                      accent: ai.kpis.monthProfit >= 0 ? 'bg-emerald-500' : 'bg-red-500',
-                      iconColor: ai.kpis.monthProfit >= 0 ? 'text-emerald-600' : 'text-red-600',
+                      cardClass: ai.kpis.monthProfit >= 0 ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200',
+                      iconBg: ai.kpis.monthProfit >= 0 ? 'bg-green-100/80 text-green-700' : 'bg-red-100/80 text-red-700',
                       icon: TrendingUp,
                   },
                   {
                       label: 'Month vs Prior',
                       value: `${ai.kpis.growthPct >= 0 ? '+' : ''}${ai.kpis.growthPct}%`,
                       subtext: `Prior: ${fmt(ai.kpis.prevMonthRevenue)}`,
-                      accent: ai.kpis.growthPct >= 0 ? 'bg-blue-500' : 'bg-amber-500',
-                      iconColor: ai.kpis.growthPct >= 0 ? 'text-blue-600' : 'text-amber-600',
+                      cardClass: ai.kpis.growthPct >= 0 ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-yellow-50 text-yellow-700 border-yellow-200',
+                      iconBg: ai.kpis.growthPct >= 0 ? 'bg-blue-100/80 text-blue-700' : 'bg-yellow-100/80 text-yellow-700',
                       icon: BarChart3,
                   },
                   {
                       label: 'Credit Exposure (Live)',
                       value: fmt(ai.kpis.totalReceivables),
                       subtext: `Overdue: ${fmt(ai.kpis.totalOverdue)}`,
-                      accent: ai.kpis.totalOverdue > 0 ? 'bg-red-500' : 'bg-slate-400',
-                      iconColor: 'text-slate-600',
+                      cardClass: ai.kpis.totalOverdue > 0 ? 'bg-red-50 text-red-700 border-red-200' : 'bg-slate-50 text-slate-700 border-slate-200',
+                      iconBg: ai.kpis.totalOverdue > 0 ? 'bg-red-100/80 text-red-700' : 'bg-slate-200/70 text-slate-700',
                       icon: CreditCard,
                   },
               ]
@@ -159,32 +214,32 @@ export default function AiAnalyticsPage() {
                       label: `Projected Revenue (${ai.horizonDays}D)`,
                       value: fmt(ai.kpis.projectedRevenue),
                       subtext: `Avg ${fmt(ai.kpis.avgDailyRevenue)} / day`,
-                      accent: 'bg-indigo-500',
-                      iconColor: 'text-indigo-600',
+                      cardClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                      iconBg: 'bg-indigo-100/80 text-indigo-700',
                       icon: DollarSign,
                   },
                   {
                       label: 'Sales Momentum',
                       value: `${ai.kpis.growthPct >= 0 ? '+' : ''}${ai.kpis.growthPct}%`,
                       subtext: `Last 30d: ${fmt(ai.kpis.last30Revenue)}`,
-                      accent: ai.kpis.growthPct >= 0 ? 'bg-emerald-500' : 'bg-amber-500',
-                      iconColor: ai.kpis.growthPct >= 0 ? 'text-emerald-600' : 'text-amber-600',
+                      cardClass: ai.kpis.growthPct >= 0 ? 'bg-green-50 text-green-700 border-green-200' : 'bg-yellow-50 text-yellow-700 border-yellow-200',
+                      iconBg: ai.kpis.growthPct >= 0 ? 'bg-green-100/80 text-green-700' : 'bg-yellow-100/80 text-yellow-700',
                       icon: TrendingUp,
                   },
                   {
                       label: 'Stockout Risks',
                       value: `${ai.kpis.criticalStockouts} Critical`,
                       subtext: `${ai.kpis.warningStockouts} warning (<14d)`,
-                      accent: ai.kpis.criticalStockouts > 0 ? 'bg-red-500' : 'bg-emerald-500',
-                      iconColor: ai.kpis.criticalStockouts > 0 ? 'text-red-600' : 'text-emerald-600',
+                      cardClass: ai.kpis.criticalStockouts > 0 ? 'bg-red-50 text-red-700 border-red-200' : 'bg-green-50 text-green-700 border-green-200',
+                      iconBg: ai.kpis.criticalStockouts > 0 ? 'bg-red-100/80 text-red-700' : 'bg-green-100/80 text-green-700',
                       icon: AlertTriangle,
                   },
                   {
                       label: 'Credit Exposure',
                       value: fmt(ai.kpis.totalReceivables),
                       subtext: `Overdue: ${fmt(ai.kpis.totalOverdue)}`,
-                      accent: ai.kpis.totalOverdue > 0 ? 'bg-amber-500' : 'bg-blue-500',
-                      iconColor: 'text-blue-600',
+                      cardClass: ai.kpis.totalOverdue > 0 ? 'bg-yellow-50 text-yellow-700 border-yellow-200' : 'bg-blue-50 text-blue-700 border-blue-200',
+                      iconBg: ai.kpis.totalOverdue > 0 ? 'bg-yellow-100/80 text-yellow-700' : 'bg-blue-100/80 text-blue-700',
                       icon: CreditCard,
                   },
               ]
@@ -302,28 +357,25 @@ export default function AiAnalyticsPage() {
             ) : (
                 <>
                     {/* Even-height KPI Cards */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                         {kpiCards.map((kpi) => {
                             const Icon = kpi.icon;
                             return (
-                                <Card
+                                <div
                                     key={kpi.label}
-                                    className="relative overflow-hidden p-4 xl:p-5 flex flex-col justify-between group hover:shadow-md transition"
+                                    className={`border rounded-lg p-3.5 min-w-0 ${kpi.cardClass}`}
                                 >
-                                    <div className={`absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition ${kpi.iconColor}`}>
-                                        <Icon className="w-12 h-12 xl:w-16 xl:h-16" />
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-xs font-medium leading-snug">{kpi.label}</p>
+                                        <div className={`p-1.5 rounded-md shrink-0 ${kpi.iconBg}`}>
+                                            <Icon className="w-4 h-4" />
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p className="text-[10px] xl:text-[11px] font-bold uppercase tracking-wider text-gray-400 truncate pr-8">
-                                            {kpi.label}
-                                        </p>
-                                        <p className="text-lg xl:text-2xl font-black text-gray-900 mt-1.5 tracking-tight whitespace-nowrap">
-                                            {kpi.value}
-                                        </p>
-                                    </div>
-                                    <p className="text-xs text-gray-500 mt-2">{kpi.subtext}</p>
-                                    <div className={`absolute bottom-0 left-0 right-0 h-1 ${kpi.accent}`} />
-                                </Card>
+                                    <p className="text-lg sm:text-xl font-bold mt-1 tabular-nums leading-tight break-words" title={kpi.value}>
+                                        {kpi.value}
+                                    </p>
+                                    <p className="text-xs opacity-80 mt-0.5">{kpi.subtext}</p>
+                                </div>
                             );
                         })}
                     </div>
@@ -348,11 +400,11 @@ export default function AiAnalyticsPage() {
                                     ? RotateCcw
                                     : TrendingUp;
                             return (
-                                <div key={i} className={`rounded-xl border p-4 flex items-start gap-3 ${styles}`}>
-                                    <InsIcon size={18} className="mt-0.5 flex-shrink-0 opacity-80" />
+                                <div key={i} className={`rounded-xl border p-3.5 flex items-start gap-2.5 ${styles}`}>
+                                    <InsIcon size={16} className="mt-0.5 flex-shrink-0 opacity-80" />
                                     <div>
-                                        <p className="text-xs font-bold uppercase tracking-wider mb-1">{ins.title}</p>
-                                        <p className="text-sm leading-relaxed">{ins.detail}</p>
+                                        <p className="text-[11px] font-bold uppercase tracking-wider mb-0.5">{ins.title}</p>
+                                        <p className="text-xs leading-relaxed">{ins.detail}</p>
                                     </div>
                                 </div>
                             );
@@ -364,7 +416,7 @@ export default function AiAnalyticsPage() {
                         <Card className="lg:col-span-2 p-6 flex flex-col">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <div>
-                                    <h3 className="text-sm font-bold text-gray-900">
+                                    <h3 className="text-base font-bold text-gray-900">
                                         {isHistorical
                                             ? `Daily Revenue — ${ai.selectedMonthLabel}`
                                             : `Revenue History & ${ai.horizonDays}-Day AI Forecast`}
@@ -435,7 +487,7 @@ export default function AiAnalyticsPage() {
                                 </div>
                                 <div>
                                     <h3 className="text-sm font-bold leading-tight">AI Business Advisor</h3>
-                                    <p className="text-[11px] text-indigo-100">English or Sinhala / Singlish</p>
+                                    <p className="text-xs text-indigo-100">English or Sinhala / Singlish</p>
                                 </div>
                             </div>
 
@@ -443,7 +495,7 @@ export default function AiAnalyticsPage() {
                                 {chatHistory.map((msg, idx) => (
                                     <div
                                         key={idx}
-                                        className={`px-3.5 py-2.5 rounded-2xl text-xs whitespace-pre-line leading-relaxed max-w-[92%] ${
+                                        className={`px-3.5 py-2.5 rounded-2xl text-[13px] whitespace-pre-line leading-relaxed max-w-[92%] ${
                                             msg.role === 'user'
                                                 ? 'ml-auto bg-indigo-600 text-white rounded-br-sm'
                                                 : 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm shadow-xs'
@@ -453,7 +505,7 @@ export default function AiAnalyticsPage() {
                                     </div>
                                 ))}
                                 {askMutation.isPending && (
-                                    <div className="bg-white border border-gray-200 text-gray-500 px-3.5 py-2.5 rounded-2xl text-xs w-28 animate-pulse">
+                                    <div className="bg-white border border-gray-200 text-gray-500 px-3.5 py-2.5 rounded-2xl text-[13px] w-28 animate-pulse">
                                         Analyzing...
                                     </div>
                                 )}
@@ -465,7 +517,7 @@ export default function AiAnalyticsPage() {
                                         key={qp}
                                         type="button"
                                         onClick={() => handleAsk(qp)}
-                                        className="text-[10px] px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-medium transition"
+                                        className="text-[11px] px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-medium transition"
                                     >
                                         {qp}
                                     </button>
@@ -484,7 +536,7 @@ export default function AiAnalyticsPage() {
                                     placeholder="Ask about sales, months, stock..."
                                     value={question}
                                     onChange={(e) => setQuestion(e.target.value)}
-                                    className="flex-1 min-w-0 px-3 py-2 border border-gray-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                                    className="flex-1 min-w-0 px-3 py-2 border border-gray-200 rounded-lg text-[13px] outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
                                 />
                                 <Button
                                     type="submit"
@@ -548,15 +600,63 @@ export default function AiAnalyticsPage() {
 
                     {/* Stockout & Reorder Predictor Table */}
                     <Card className="overflow-hidden">
-                        <div className="px-6 py-4 border-b flex items-center justify-between">
-                            <div>
-                                <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
-                                    <AlertTriangle size={16} className="text-amber-500" />
-                                    AI Stockout &amp; Restock Forecast (Live)
-                                </h3>
-                                <p className="text-xs text-gray-500 mt-0.5">
-                                    Predicted stockout dates based on 30-day sales velocity &amp; recommended order quantities
-                                </p>
+                        <div className="px-6 py-4 border-b space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                                        <AlertTriangle size={16} className="text-amber-500" />
+                                        AI Stockout &amp; Restock Forecast (Live)
+                                    </h3>
+                                    <p className="text-xs text-gray-500 mt-0.5">
+                                        Predicted stockout dates based on 30-day sales velocity &amp; recommended order quantities
+                                    </p>
+                                </div>
+                                <span className="text-xs text-gray-500 tabular-nums whitespace-nowrap">
+                                    {filteredStockouts.length} of {allStockouts.length}
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                                <div className="relative flex-1 min-w-[200px]">
+                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search product or code..."
+                                        value={stockSearch}
+                                        onChange={(e) => setStockSearch(e.target.value)}
+                                        className="w-full h-[38px] pl-8 pr-3 border border-gray-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                                    />
+                                </div>
+                                <Select
+                                    className="w-40 shrink-0"
+                                    selectClassName="h-[38px] text-xs"
+                                    options={riskOptions}
+                                    value={stockRiskFilter}
+                                    onChange={(e) => setStockRiskFilter(e.target.value)}
+                                />
+                                <Select
+                                    className="w-48 shrink-0"
+                                    selectClassName="h-[38px] text-xs"
+                                    options={[
+                                        { value: 'all', label: 'All Order Status' },
+                                        { value: 'needed', label: 'Reorder Needed' },
+                                        { value: 'none', label: 'No Reorder' },
+                                    ]}
+                                    value={stockReorderFilter}
+                                    onChange={(e) => setStockReorderFilter(e.target.value)}
+                                />
+                                {hasStockFilters && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setStockSearch('');
+                                            setStockRiskFilter('all');
+                                            setStockReorderFilter('all');
+                                        }}
+                                        className="h-[38px] px-3 shrink-0 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                                    >
+                                        Reset
+                                    </button>
+                                )}
                             </div>
                         </div>
                         <div className="overflow-x-auto">
@@ -573,26 +673,26 @@ export default function AiAnalyticsPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
-                                    {(ai.stockoutPredictions || []).length === 0 ? (
+                                    {filteredStockouts.length === 0 ? (
                                         <tr>
                                             <td colSpan={7} className="px-5 py-10 text-center text-gray-500">
-                                                Not enough sales velocity data yet.
+                                                {hasStockFilters ? 'No products match the selected filters.' : 'Not enough sales velocity data yet.'}
                                             </td>
                                         </tr>
                                     ) : (
-                                        ai.stockoutPredictions.map((item) => (
+                                        filteredStockouts.map((item) => (
                                             <tr key={item.productId} className="hover:bg-gray-50/70">
                                                 <td className="px-5 py-3">
                                                     <p className="font-semibold text-gray-900">{item.name}</p>
-                                                    <p className="text-xs text-gray-400 font-mono">{item.productCode}</p>
+                                                    <p className="text-xs text-gray-400 tabular-nums">{item.productCode}</p>
                                                 </td>
-                                                <td className="px-5 py-3 text-right font-bold">{item.available}</td>
-                                                <td className="px-5 py-3 text-right text-gray-600">{item.soldLast30Days}</td>
-                                                <td className="px-5 py-3 text-right text-gray-600">{item.dailyVelocity}</td>
-                                                <td className="px-5 py-3 text-center font-semibold">
+                                                <td className="px-5 py-3 text-right font-bold tabular-nums">{item.available}</td>
+                                                <td className="px-5 py-3 text-right text-gray-600 tabular-nums">{item.soldLast30Days}</td>
+                                                <td className="px-5 py-3 text-right text-gray-600 tabular-nums">{item.dailyVelocity}</td>
+                                                <td className="px-5 py-3 text-center font-semibold tabular-nums">
                                                     {item.daysUntilStockout !== null ? `${item.daysUntilStockout}d (${item.predictedStockoutDate})` : '—'}
                                                 </td>
-                                                <td className="px-5 py-3 text-right font-bold text-indigo-700">
+                                                <td className="px-5 py-3 text-right font-bold text-indigo-700 tabular-nums">
                                                     {item.recommendedReorderQty > 0 ? `${item.recommendedReorderQty} units` : '—'}
                                                 </td>
                                                 <td className="px-5 py-3 text-center">
@@ -619,28 +719,62 @@ export default function AiAnalyticsPage() {
                     {/* Trending Products & Credit Risks */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <Card className="p-6">
-                            <h3 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
+                            <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2 mb-3">
                                 <TrendingUp size={16} className="text-emerald-600" />
                                 {isHistorical
                                     ? `Top Products — ${ai.selectedMonthLabel}`
                                     : 'Demand Momentum (Last 15d vs Prior 15d)'}
                             </h3>
+                            <div className="flex items-center gap-2 mb-3">
+                                <div className="relative flex-1 min-w-0">
+                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search product..."
+                                        value={trendSearch}
+                                        onChange={(e) => setTrendSearch(e.target.value)}
+                                        className="w-full h-[36px] pl-8 pr-3 border border-gray-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                                    />
+                                </div>
+                                <Select
+                                    className="w-36 shrink-0"
+                                    selectClassName="h-[36px] text-xs"
+                                    options={[
+                                        { value: 'all', label: 'All Trends' },
+                                        { value: 'up', label: 'Growing' },
+                                        { value: 'down', label: 'Declining' },
+                                    ]}
+                                    value={trendFilter}
+                                    onChange={(e) => setTrendFilter(e.target.value)}
+                                />
+                                {(trendSearch.trim() !== '' || trendFilter !== 'all') && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setTrendSearch(''); setTrendFilter('all'); }}
+                                        className="h-[36px] px-2.5 shrink-0 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                                    >
+                                        Clear
+                                    </button>
+                                )}
+                            </div>
                             <div className="divide-y text-sm">
-                                {(ai.trendingProducts || []).length === 0 ? (
+                                {filteredTrending.length === 0 ? (
                                     <p className="text-gray-500 py-8 text-center text-xs">
-                                        No product sales recorded for this period.
+                                        {trendSearch.trim() || trendFilter !== 'all'
+                                            ? 'No products match the selected filter.'
+                                            : 'No product sales recorded for this period.'}
                                     </p>
                                 ) : (
-                                    ai.trendingProducts.slice(0, 6).map((p) => (
+                                    filteredTrending.slice(0, 6).map((p) => (
                                         <div key={p.productId} className="py-2.5 flex items-center justify-between gap-3">
                                             <div className="min-w-0">
                                                 <p className="font-semibold text-gray-900 truncate">{p.name}</p>
-                                                <p className="text-xs text-gray-500">
+                                                <p className="text-xs text-gray-500 tabular-nums">
                                                     Qty: {p.recent15Qty} • Rev: {fmt(p.revenue30)}
                                                 </p>
                                             </div>
                                             <span
-                                                className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                                                className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap tabular-nums ${
                                                     p.trendPct >= 0
                                                         ? 'bg-emerald-50 text-emerald-700'
                                                         : 'bg-red-50 text-red-700'
@@ -657,28 +791,62 @@ export default function AiAnalyticsPage() {
                         </Card>
 
                         <Card className="p-6">
-                            <h3 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
+                            <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2 mb-3">
                                 <CreditCard size={16} className="text-indigo-600" />
                                 Top Credit Risk Accounts (Live)
                             </h3>
+                            <div className="flex items-center gap-2 mb-3">
+                                <div className="relative flex-1 min-w-0">
+                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search customer..."
+                                        value={creditSearch}
+                                        onChange={(e) => setCreditSearch(e.target.value)}
+                                        className="w-full h-[36px] pl-8 pr-3 border border-gray-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                                    />
+                                </div>
+                                <Select
+                                    className="w-36 shrink-0"
+                                    selectClassName="h-[36px] text-xs"
+                                    options={[
+                                        { value: 'all', label: 'All Statuses' },
+                                        { value: 'overdue', label: 'Overdue' },
+                                        { value: 'current', label: 'Current' },
+                                    ]}
+                                    value={creditFilter}
+                                    onChange={(e) => setCreditFilter(e.target.value)}
+                                />
+                                {(creditSearch.trim() !== '' || creditFilter !== 'all') && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setCreditSearch(''); setCreditFilter('all'); }}
+                                        className="h-[36px] px-2.5 shrink-0 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                                    >
+                                        Clear
+                                    </button>
+                                )}
+                            </div>
                             <div className="divide-y text-sm">
-                                {(ai.creditRisks || []).length === 0 ? (
+                                {filteredCredits.length === 0 ? (
                                     <p className="text-gray-500 py-8 text-center text-xs">
-                                        No outstanding customer credit balances.
+                                        {creditSearch.trim() || creditFilter !== 'all'
+                                            ? 'No accounts match the selected filter.'
+                                            : 'No outstanding customer credit balances.'}
                                     </p>
                                 ) : (
-                                    ai.creditRisks.slice(0, 6).map((c) => (
+                                    filteredCredits.slice(0, 6).map((c) => (
                                         <div key={c._id} className="py-2.5 flex items-center justify-between gap-3">
                                             <div className="min-w-0">
                                                 <p className="font-semibold text-gray-900 truncate">{c.displayName}</p>
-                                                <p className="text-xs text-gray-500">
+                                                <p className="text-xs text-gray-500 tabular-nums">
                                                     {c.primaryContact?.phone || c.customerCode}
                                                 </p>
                                             </div>
                                             <div className="text-right whitespace-nowrap">
-                                                <p className="font-bold text-gray-900">{fmt(c.creditStatus?.currentBalance)}</p>
+                                                <p className="font-bold text-gray-900 tabular-nums">{fmt(c.creditStatus?.currentBalance)}</p>
                                                 {c.creditStatus?.overdueAmount > 0 && (
-                                                    <p className="text-xs text-red-600 font-semibold">
+                                                    <p className="text-xs text-red-600 font-semibold tabular-nums">
                                                         Overdue: {fmt(c.creditStatus.overdueAmount)}
                                                     </p>
                                                 )}

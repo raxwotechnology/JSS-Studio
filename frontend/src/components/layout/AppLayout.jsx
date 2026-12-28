@@ -45,7 +45,7 @@ export default function AppLayout() {
     }
 
     return (
-        <div className="h-screen flex bg-gray-50 overflow-hidden">
+        <div className="relative h-screen flex bg-gray-50 overflow-hidden">
             <Sidebar
                 user={user}
                 userRole={user?.role}
@@ -54,7 +54,7 @@ export default function AppLayout() {
             />
             <div className="flex-1 flex flex-col overflow-hidden min-w-0">
                 <Header onToggleSidebar={() => setSidebarOpen((o) => !o)} />
-                <main className="flex-1 overflow-y-auto p-4 md:p-6">
+                <main className="relative flex-1 overflow-y-auto p-4 md:p-6">
                     <Outlet />
                 </main>
             </div>

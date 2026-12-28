@@ -8,12 +8,10 @@ import {
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
-import Table from '../components/ui/Table';
 import Badge from '../components/ui/Badge';
 import EmptyState from '../components/ui/EmptyState';
 import Pagination from '../components/ui/Pagination';
 import Select from '../components/ui/Select';
-import Input from '../components/ui/Input';
 import { posSessionsApi } from '../features/posSessions/posSessionsApi';
 import { usersApi } from '../features/users/usersApi';
 
@@ -64,9 +62,9 @@ export default function PosSessionsPage() {
     const fmtDate = (d) =>
         d
             ? new Date(d).toLocaleString('en-LK', {
-                  year: 'numeric',
                   month: 'short',
                   day: 'numeric',
+                  year: 'numeric',
                   hour: '2-digit',
                   minute: '2-digit',
               })
@@ -87,145 +85,6 @@ export default function PosSessionsPage() {
         return acc + ((s.actualClosingBalance || 0) - expected);
     }, 0);
 
-    const columns = [
-        {
-            key: 'cashier',
-            label: 'Cashier',
-            render: (row) => {
-                const name = row.userId
-                    ? `${row.userId.firstName || ''} ${row.userId.lastName || ''}`.trim() || row.userId.email
-                    : 'Unknown User';
-                return (
-                    <div className="flex items-center gap-2 whitespace-nowrap">
-                        <div className="bg-indigo-50 text-indigo-700 p-1.5 rounded-full shrink-0">
-                            <User size={14} />
-                        </div>
-                        <span className="font-semibold text-gray-900">{name}</span>
-                    </div>
-                );
-            },
-        },
-        {
-            key: 'status',
-            label: 'Status',
-            render: (row) => (
-                <Badge variant={row.status === 'open' ? 'success' : 'default'} className="capitalize whitespace-nowrap">
-                    {row.status}
-                </Badge>
-            ),
-        },
-        {
-            key: 'openedAt',
-            label: 'Opened At',
-            render: (row) => (
-                <span className="inline-flex items-center gap-1.5 text-xs text-gray-700 whitespace-nowrap">
-                    <Clock size={12} className="text-gray-400 shrink-0" />
-                    {fmtDate(row.openedAt)}
-                </span>
-            ),
-        },
-        {
-            key: 'closedAt',
-            label: 'Closed At',
-            render: (row) =>
-                row.closedAt ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-gray-700 whitespace-nowrap">
-                        <Clock size={12} className="text-gray-400 shrink-0" />
-                        {fmtDate(row.closedAt)}
-                    </span>
-                ) : (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 font-medium whitespace-nowrap">
-                        <Clock size={12} className="shrink-0" />
-                        Active Session
-                    </span>
-                ),
-        },
-        {
-            key: 'openingBalance',
-            label: 'Opening Bal',
-            render: (row) => <span className="font-mono text-xs text-gray-800 whitespace-nowrap">{fmt(row.openingBalance)}</span>,
-        },
-        {
-            key: 'cashSales',
-            label: 'Cash Sales',
-            render: (row) => (
-                <span className="font-mono text-xs text-emerald-700 font-semibold whitespace-nowrap">
-                    +{fmt(row.cashSales)}
-                </span>
-            ),
-        },
-        {
-            key: 'cashExpenses',
-            label: 'Cash Exp',
-            render: (row) => (
-                <span className="font-mono text-xs text-rose-600 font-semibold whitespace-nowrap">
-                    -{fmt(row.cashExpenses)}
-                </span>
-            ),
-        },
-        {
-            key: 'expectedClosing',
-            label: 'Expected Bal',
-            render: (row) => {
-                const expected = (row.openingBalance || 0) + (row.cashSales || 0) - (row.cashExpenses || 0);
-                return (
-                    <span className="font-mono text-xs font-bold text-gray-900 whitespace-nowrap">
-                        {fmt(expected)}
-                    </span>
-                );
-            },
-        },
-        {
-            key: 'actualClosing',
-            label: 'Actual Bal',
-            render: (row) =>
-                row.status === 'closed' ? (
-                    <span className="font-mono text-xs font-bold text-gray-900 whitespace-nowrap">
-                        {fmt(row.actualClosingBalance)}
-                    </span>
-                ) : (
-                    <span className="text-xs text-gray-500 italic whitespace-nowrap">Open Register</span>
-                ),
-        },
-        {
-            key: 'difference',
-            label: 'Discrepancy',
-            render: (row) => {
-                if (row.status === 'open') return <span className="text-xs text-gray-400">—</span>;
-                const expected = (row.openingBalance || 0) + (row.cashSales || 0) - (row.cashExpenses || 0);
-                const difference = (row.actualClosingBalance || 0) - expected;
-
-                if (difference === 0) {
-                    return (
-                        <span className="text-xs text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full whitespace-nowrap">
-                            Balanced
-                        </span>
-                    );
-                }
-                const isOver = difference > 0;
-                return (
-                    <span
-                        className={`text-xs font-bold font-mono px-2 py-0.5 rounded-full whitespace-nowrap ${
-                            isOver ? 'text-amber-700 bg-amber-50' : 'text-rose-700 bg-rose-50'
-                        }`}
-                    >
-                        {isOver ? '+' : ''}
-                        {fmt(difference)}
-                    </span>
-                );
-            },
-        },
-        {
-            key: 'notes',
-            label: 'Notes',
-            render: (row) => (
-                <span className="text-xs text-gray-600 max-w-[180px] truncate block" title={row.notes}>
-                    {row.notes || '—'}
-                </span>
-            ),
-        },
-    ];
-
     return (
         <div className="space-y-4">
             <PageHeader
@@ -244,107 +103,108 @@ export default function PosSessionsPage() {
             />
 
             {/* Overview KPI row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <Card className="p-4 flex items-center gap-3.5 min-w-0">
-                    <div className="bg-indigo-50 text-indigo-600 p-2.5 rounded-xl shrink-0">
-                        <Clock size={20} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 flex items-center gap-3 min-w-0">
+                    <div className="bg-indigo-100/80 text-indigo-700 p-2 rounded-lg shrink-0">
+                        <Clock size={18} />
                     </div>
                     <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">
-                            Active Registers
-                        </p>
-                        <p className="text-xl font-extrabold text-gray-900 mt-0.5 tabular-nums truncate">
-                            {activeCount}
-                        </p>
+                        <p className="text-xs font-medium truncate">Active Registers</p>
+                        <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate">{activeCount}</p>
+                        <p className="text-xs opacity-75 truncate">Currently open</p>
                     </div>
-                </Card>
+                </div>
 
-                <Card className="p-4 flex items-center gap-3.5 min-w-0">
-                    <div className="bg-emerald-50 text-emerald-600 p-2.5 rounded-xl shrink-0">
-                        <ArrowUpRight size={20} />
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 flex items-center gap-3 min-w-0">
+                    <div className="bg-green-100/80 text-green-700 p-2 rounded-lg shrink-0">
+                        <ArrowUpRight size={18} />
                     </div>
                     <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">
-                            Total Cash Sales
-                        </p>
-                        <p className="text-lg xl:text-xl font-extrabold text-emerald-600 mt-0.5 tabular-nums truncate" title={fmt(totalCashSales)}>
+                        <p className="text-xs font-medium truncate">Total Cash Sales</p>
+                        <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate" title={fmt(totalCashSales)}>
                             {fmt(totalCashSales)}
                         </p>
+                        <p className="text-xs opacity-75 truncate">Shown sessions</p>
                     </div>
-                </Card>
+                </div>
 
-                <Card className="p-4 flex items-center gap-3.5 min-w-0">
-                    <div className="bg-rose-50 text-rose-600 p-2.5 rounded-xl shrink-0">
-                        <ArrowDownRight size={20} />
+                <div className="border rounded-lg p-3.5 bg-red-50 text-red-700 border-red-200 flex items-center gap-3 min-w-0">
+                    <div className="bg-red-100/80 text-red-700 p-2 rounded-lg shrink-0">
+                        <ArrowDownRight size={18} />
                     </div>
                     <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">
-                            Total Cash Expenses
-                        </p>
-                        <p className="text-lg xl:text-xl font-extrabold text-rose-600 mt-0.5 tabular-nums truncate" title={fmt(totalCashExpenses)}>
+                        <p className="text-xs font-medium truncate">Total Cash Expenses</p>
+                        <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate" title={fmt(totalCashExpenses)}>
                             {fmt(totalCashExpenses)}
                         </p>
+                        <p className="text-xs opacity-75 truncate">Shown sessions</p>
                     </div>
-                </Card>
+                </div>
 
-                <Card className="p-4 flex items-center gap-3.5 min-w-0">
-                    <div className="bg-amber-50 text-amber-600 p-2.5 rounded-xl shrink-0">
-                        <ShieldAlert size={20} />
+                <div className="border rounded-lg p-3.5 bg-yellow-50 text-yellow-700 border-yellow-200 flex items-center gap-3 min-w-0">
+                    <div className="bg-yellow-100/80 text-yellow-700 p-2 rounded-lg shrink-0">
+                        <ShieldAlert size={18} />
                     </div>
                     <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">
-                            Total Discrepancies
-                        </p>
-                        <p className="text-lg xl:text-xl font-extrabold text-amber-700 mt-0.5 tabular-nums truncate" title={fmt(totalDiscrepancies)}>
+                        <p className="text-xs font-medium truncate">Total Discrepancies</p>
+                        <p className="text-lg sm:text-xl font-bold mt-0.5 tabular-nums truncate" title={fmt(totalDiscrepancies)}>
                             {fmt(totalDiscrepancies)}
                         </p>
+                        <p className="text-xs opacity-75 truncate">Variance total</p>
                     </div>
-                </Card>
+                </div>
             </div>
 
-            {/* Filters Bar */}
+            {/* Filters Bar — pixel-aligned equal heights */}
             <Card className="p-4">
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                    <div className="md:col-span-4">
+                <div className="flex flex-col md:flex-row md:items-end gap-3">
+                    <div className="flex-1 min-w-[200px]">
+                        <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
+                            Cashier
+                        </label>
                         <Select
-                            label="Cashier"
                             placeholder="All Cashiers"
+                            selectClassName="h-[40px] text-sm py-1.5"
                             options={cashierOptions}
                             value={filters.userId}
                             onChange={(e) => setFilters((f) => ({ ...f, userId: e.target.value, page: 1 }))}
                         />
                     </div>
-                    <div className="md:col-span-3">
-                        <Input
-                            label="Start Date"
+                    <div className="flex-1 min-w-[160px]">
+                        <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
+                            Start Date
+                        </label>
+                        <input
                             type="date"
                             value={filters.startDate}
                             onChange={(e) => setFilters((f) => ({ ...f, startDate: e.target.value, page: 1 }))}
+                            className="w-full h-[40px] px-3 text-sm font-medium text-gray-800 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 transition"
                         />
                     </div>
-                    <div className="md:col-span-3">
-                        <Input
-                            label="End Date"
+                    <div className="flex-1 min-w-[160px]">
+                        <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
+                            End Date
+                        </label>
+                        <input
                             type="date"
                             value={filters.endDate}
                             onChange={(e) => setFilters((f) => ({ ...f, endDate: e.target.value, page: 1 }))}
+                            className="w-full h-[40px] px-3 text-sm font-medium text-gray-800 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 transition"
                         />
                     </div>
-                    <div className="md:col-span-2 flex items-center justify-end gap-2">
-                        {hasFilters && (
-                            <Button
-                                variant="outline"
-                                onClick={clearFilters}
-                                className="h-[42px] w-full text-gray-700 border-gray-300 hover:bg-gray-50"
-                            >
-                                <X size={14} className="mr-1" /> Clear
-                            </Button>
-                        )}
-                    </div>
+                    {hasFilters && (
+                        <Button
+                            variant="outline"
+                            onClick={clearFilters}
+                            className="h-[40px] px-4 text-sm text-gray-700 border-gray-300 hover:bg-gray-50 shrink-0 whitespace-nowrap"
+                        >
+                            <X size={14} className="mr-1" /> Clear
+                        </Button>
+                    )}
                 </div>
             </Card>
 
-            {/* Register Sessions Table */}
+            {/* Register Sessions Table — clean, compact, zero header wrapping */}
             <Card className="overflow-hidden">
                 {isLoading ? (
                     <div className="flex justify-center items-center py-20">
@@ -359,7 +219,108 @@ export default function PosSessionsPage() {
                 ) : (
                     <>
                         <div className="overflow-x-auto">
-                            <Table columns={columns} data={sessions} />
+                            <table className="w-full text-sm">
+                                <thead className="bg-gray-50 border-b border-gray-200 text-xs font-bold uppercase tracking-wider text-gray-600">
+                                    <tr>
+                                        <th className="px-4 py-3 text-left whitespace-nowrap">Cashier</th>
+                                        <th className="px-3 py-3 text-left whitespace-nowrap">Status</th>
+                                        <th className="px-3 py-3 text-left whitespace-nowrap">Session Time</th>
+                                        <th className="px-3 py-3 text-right whitespace-nowrap">Opening Bal</th>
+                                        <th className="px-3 py-3 text-right whitespace-nowrap">Cash Sales</th>
+                                        <th className="px-3 py-3 text-right whitespace-nowrap">Cash Exp</th>
+                                        <th className="px-3 py-3 text-right whitespace-nowrap">Expected Bal</th>
+                                        <th className="px-3 py-3 text-right whitespace-nowrap">Actual Bal</th>
+                                        <th className="px-4 py-3 text-center whitespace-nowrap">Discrepancy</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                    {sessions.map((row) => {
+                                        const name = row.userId
+                                            ? `${row.userId.firstName || ''} ${row.userId.lastName || ''}`.trim() || row.userId.email
+                                            : 'Unknown User';
+                                        const expected = (row.openingBalance || 0) + (row.cashSales || 0) - (row.cashExpenses || 0);
+                                        const difference = (row.actualClosingBalance || 0) - expected;
+
+                                        return (
+                                            <tr key={row._id} className="hover:bg-gray-50/80 transition-colors">
+                                                <td className="px-4 py-3.5 whitespace-nowrap">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className="bg-indigo-50 text-indigo-700 p-2 rounded-full shrink-0">
+                                                            <User size={15} />
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-sm font-semibold text-gray-900 leading-tight">{name}</p>
+                                                            {row.notes && (
+                                                                <p className="text-xs text-gray-500 max-w-[160px] truncate mt-0.5" title={row.notes}>
+                                                                    {row.notes}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td className="px-3 py-3.5 whitespace-nowrap">
+                                                    <Badge variant={row.status === 'open' ? 'success' : 'default'} className="capitalize">
+                                                        {row.status}
+                                                    </Badge>
+                                                </td>
+                                                <td className="px-3 py-3.5 whitespace-nowrap text-[13px] leading-relaxed">
+                                                    <div className="flex items-center gap-1.5 text-gray-800">
+                                                        <Clock size={12} className="text-gray-400 shrink-0" />
+                                                        <span>{fmtDate(row.openedAt)}</span>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 mt-0.5">
+                                                        <span className="w-[12px] text-center text-gray-400 text-[11px]">→</span>
+                                                        {row.closedAt ? (
+                                                            <span className="text-gray-600">{fmtDate(row.closedAt)}</span>
+                                                        ) : (
+                                                            <span className="text-emerald-700 font-semibold">Active Session</span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="px-3 py-3.5 text-right text-sm font-medium text-gray-800 whitespace-nowrap tabular-nums">
+                                                    {fmt(row.openingBalance)}
+                                                </td>
+                                                <td className="px-3 py-3.5 text-right text-sm text-emerald-700 font-semibold whitespace-nowrap tabular-nums">
+                                                    +{fmt(row.cashSales)}
+                                                </td>
+                                                <td className="px-3 py-3.5 text-right text-sm text-rose-600 font-semibold whitespace-nowrap tabular-nums">
+                                                    -{fmt(row.cashExpenses)}
+                                                </td>
+                                                <td className="px-3 py-3.5 text-right text-sm font-bold text-gray-900 whitespace-nowrap tabular-nums">
+                                                    {fmt(expected)}
+                                                </td>
+                                                <td className="px-3 py-3.5 text-right whitespace-nowrap">
+                                                    {row.status === 'closed' ? (
+                                                        <span className="text-sm font-bold text-gray-900 tabular-nums">
+                                                            {fmt(row.actualClosingBalance)}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-sm text-gray-500 italic">Open Register</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                                                    {row.status === 'open' ? (
+                                                        <span className="text-sm text-gray-400">—</span>
+                                                    ) : difference === 0 ? (
+                                                        <span className="text-xs text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1 rounded-full">
+                                                            Balanced
+                                                        </span>
+                                                    ) : (
+                                                        <span
+                                                            className={`text-xs font-bold px-2.5 py-1 rounded-full tabular-nums ${
+                                                                difference > 0 ? 'text-amber-700 bg-amber-50' : 'text-rose-700 bg-rose-50'
+                                                            }`}
+                                                        >
+                                                            {difference > 0 ? '+' : ''}
+                                                            {fmt(difference)}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                         </div>
                         {totalPages > 1 && (
                             <div className="border-t bg-gray-50">

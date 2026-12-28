@@ -1,5 +1,5 @@
 import express from 'express';
-import { createExpense, getExpenses, deleteExpense, getExpenseCategories } from '../controllers/expenseController.js';
+import { createExpense, getExpenses, updateExpense, deleteExpense, getExpenseCategories } from '../controllers/expenseController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
@@ -13,6 +13,7 @@ router.route('/')
     .get(getExpenses);
 
 router.route('/:id')
+    .put(authorize('admin', 'manager', 'accountant'), updateExpense)
     .delete(authorize('admin', 'manager', 'accountant'), deleteExpense);
 
 export default router;

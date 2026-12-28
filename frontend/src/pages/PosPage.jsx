@@ -16,6 +16,7 @@ import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { customersApi } from '../features/customers/customersApi';
 import { productsApi } from '../features/products/productsApi';
 import { stockApi } from '../features/stock/stockApi';
@@ -65,8 +66,8 @@ export default function PosPage() {
     const [customerSearch, setCustomerSearch] = useState('');
     const [customerPhone, setCustomerPhone] = useState('');
     const [phoneSearch, setPhoneSearch] = useState('');
-    const [orderDiscountType, setOrderDiscountType] = useState('percent'); // 'percent' | 'fixed'
-    const [orderDiscountValue, setOrderDiscountValue] = useState(0);
+    const [orderDiscountType, setOrderDiscountType] = useState('fixed'); // 'percent' | 'fixed'
+    const [orderDiscountValue, setOrderDiscountValue] = useState('');
     const [otherChargeLabel, setOtherChargeLabel] = useState('Other / Transport');
     const [otherChargeAmount, setOtherChargeAmount] = useState('');
     const createCustomer = useCreateCustomer();
@@ -76,6 +77,7 @@ export default function PosPage() {
     const [returnToCheckoutAfterCustomerEdit, setReturnToCheckoutAfterCustomerEdit] = useState(false);
     const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
     const [isCloseRegisterModalOpen, setIsCloseRegisterModalOpen] = useState(false);
+    const [isClearCartConfirmOpen, setIsClearCartConfirmOpen] = useState(false);
     const [isCalculatorModalOpen, setIsCalculatorModalOpen] = useState(false);
     const [calculatorCashReceived, setCalculatorCashReceived] = useState('');
     const [calculatorChangeReturned, setCalculatorChangeReturned] = useState(0);
@@ -509,8 +511,8 @@ export default function PosPage() {
                 qty: 1,
                 discountPercent: 0,
                 discountAmount: 0,
-                discountType: 'percent', // 'percent' | 'fixed'
-                discountValue: 0,
+                discountType: 'fixed', // 'percent' | 'fixed'
+                discountValue: '',
                 available,
                 unitOfMeasure: product.unitOfMeasure,
                 tierPricing: product.tierPricing || [],
@@ -546,15 +548,21 @@ export default function PosPage() {
         setCart((prev) =>
             prev.map((i) => {
                 if (i.productId !== productId) return i;
-                const dType = typeOverride || i.discountType || 'percent';
+                const dType = typeOverride || i.discountType || 'fixed';
+                if (value === '' || value === null || value === undefined) {
+                    return { ...i, discountType: dType, discountValue: '', discountPercent: 0, discountAmount: 0 };
+                }
                 const raw = parseFloat(value);
                 const safeVal = Number.isNaN(raw) ? 0 : Math.max(0, raw);
                 const lineGross = i.qty * i.price;
                 if (dType === 'percent') {
+                    if (safeVal > 100 && (+i.discountPercent || 0) <= 100) {
+                        toast.error('Percentage discount max is 100%. Switch to Rs for a fixed amount.', { id: 'disc-pct-cap' });
+                    }
                     const pct = Math.min(100, safeVal);
                     return { ...i, discountType: 'percent', discountValue: pct, discountPercent: pct, discountAmount: 0 };
                 }
-                const amt = Math.min(lineGross, safeVal);
+                const amt = safeVal;
                 return { ...i, discountType: 'fixed', discountValue: amt, discountPercent: 0, discountAmount: amt };
             })
         );
@@ -564,8 +572,8 @@ export default function PosPage() {
         setCart((prev) =>
             prev.map((i) => {
                 if (i.productId !== productId) return i;
-                if ((i.discountType || 'percent') === nextType) return i;
-                return { ...i, discountType: nextType, discountValue: 0, discountPercent: 0, discountAmount: 0 };
+                if ((i.discountType || 'fixed') === nextType) return i;
+                return { ...i, discountType: nextType, discountValue: '', discountPercent: 0, discountAmount: 0 };
             })
         );
     };
@@ -703,12 +711,15 @@ export default function PosPage() {
 
     const clearCart = () => {
         if (cart.length === 0 && returnItems.length === 0) return;
-        if (window.confirm('Clear all items?')) {
-            setCart([]);
-            setReturnItems([]);
-            setSelectedReturnInvoice(null);
-            setReturnInvoiceSearch('');
-        }
+        setIsClearCartConfirmOpen(true);
+    };
+
+    const handleConfirmClearCart = () => {
+        setCart([]);
+        setReturnItems([]);
+        setSelectedReturnInvoice(null);
+        setReturnInvoiceSearch('');
+        setIsClearCartConfirmOpen(false);
     };
 
     // Totals (with per-item discounts, order discounts, extra charges, and return credit)
@@ -717,13 +728,14 @@ export default function PosPage() {
         let itemDiscountTotal = 0;
         cart.forEach((item) => {
             const lineGross = item.qty * item.price;
-            const dType = item.discountType || 'percent';
+            const dType = item.discountType || 'fixed';
             const lineDisc = dType === 'fixed'
-                ? Math.min(lineGross, +item.discountAmount || 0)
+                ? (+item.discountAmount || 0)
                 : lineGross * ((+item.discountPercent || 0) / 100);
             subtotal += lineGross - lineDisc;
             itemDiscountTotal += lineDisc;
         });
+        subtotal = Math.max(0, subtotal);
         const rawOrderVal = Math.max(0, parseFloat(orderDiscountValue) || 0);
         const totalDiscount = orderDiscountType === 'percent'
             ? subtotal * (Math.min(100, rawOrderVal) / 100)
@@ -967,8 +979,8 @@ export default function PosPage() {
                 productId: i.productId,
                 orderedQuantity: i.qty,
                 unitPrice: i.price,
-                discountPercent: (i.discountType || 'percent') === 'percent' ? (+i.discountPercent || 0) : 0,
-                discountAmount: i.discountType === 'fixed' ? (+i.discountAmount || 0) : 0,
+                discountPercent: (i.discountType || 'fixed') === 'percent' ? (+i.discountPercent || 0) : 0,
+                discountAmount: (i.discountType || 'fixed') === 'fixed' ? (+i.discountAmount || 0) : 0,
             })),
             returnItems: returnItems.length > 0
                 ? returnItems.map((r) => ({
@@ -1038,8 +1050,8 @@ export default function PosPage() {
                 setCustomerPhone('');
                 setPhoneSearch('');
                 setCheckoutSmsPhone('');
-                setOrderDiscountType('percent');
-                setOrderDiscountValue(0);
+                setOrderDiscountType('fixed');
+                setOrderDiscountValue('');
                 setOtherChargeAmount('');
                 setPosMode('sale');
                 setOtherChargeLabel('Other / Transport');
@@ -1552,7 +1564,7 @@ export default function PosPage() {
                                 <p>No products found</p>
                             </div>
                         ) : (
-                            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 items-stretch">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5 items-stretch">
                                 {filteredProducts.map((p) => {
                                     const stock = stockMap.get(p._id);
                                     const available = stock ? Math.max(0, stock.onHand - stock.reserved) : 0;
@@ -1566,7 +1578,7 @@ export default function PosPage() {
                                             type="button"
                                             onClick={() => (posMode === 'return' ? addToReturnCart(p) : addToCart(p))}
                                             disabled={outOfStock}
-                                            className={`h-full text-left bg-white border rounded-xl p-3.5 flex flex-col justify-between transition-all min-h-[108px] focus:outline-none ${outOfStock
+                                            className={`h-full min-w-0 overflow-hidden text-left bg-white border rounded-xl p-3.5 flex flex-col justify-between transition-all min-h-[108px] focus:outline-none ${outOfStock
                                                 ? 'opacity-50 cursor-not-allowed border-gray-200'
                                                 : posMode === 'return'
                                                 ? 'hover:shadow-md active:scale-[0.98] hover:border-orange-300 focus:ring-2 focus:ring-orange-200'
@@ -1592,11 +1604,11 @@ export default function PosPage() {
                                                     </div>
                                                 )}
                                             </div>
-                                            <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-gray-100 w-full">
+                                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mt-3 pt-2.5 border-t border-gray-100 w-full min-w-0">
                                                 <p className={`text-sm font-extrabold tabular-nums whitespace-nowrap ${posMode === 'return' ? 'text-orange-600' : 'text-primary-600'}`}>
                                                     {fmt(p.basePrice)}
                                                 </p>
-                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap max-w-full ${
                                                     posMode === 'return'
                                                         ? 'bg-orange-50 text-orange-600'
                                                         : outOfStock
@@ -1656,11 +1668,11 @@ export default function PosPage() {
                             <>
                                 {cart.map((item) => {
                                     const lineGross = item.qty * item.price;
-                                    const dType = item.discountType || 'percent';
+                                    const dType = item.discountType || 'fixed';
                                     const lineDisc = dType === 'fixed'
-                                        ? Math.min(lineGross, +item.discountAmount || 0)
+                                        ? (+item.discountAmount || 0)
                                         : lineGross * ((+item.discountPercent || 0) / 100);
-                                    const lineNet = lineGross - lineDisc;
+                                    const lineNet = Math.max(0, lineGross - lineDisc);
                                     return (
                                         <div key={item.productId} className="border border-gray-200 rounded-xl p-3.5 bg-white shadow-xs space-y-2.5">
                                             {/* Row 1: Name + Total + Remove */}
@@ -1728,12 +1740,12 @@ export default function PosPage() {
                                                     <input
                                                         type="number"
                                                         min="0"
-                                                        max={dType === 'percent' ? 100 : lineGross}
+                                                        max={dType === 'percent' ? 100 : undefined}
                                                         step={dType === 'percent' ? '0.5' : '1'}
-                                                        value={item.discountValue || ''}
+                                                        value={item.discountValue === 0 ? '' : item.discountValue}
                                                         placeholder="0"
                                                         onChange={(e) => updateItemDiscount(item.productId, e.target.value)}
-                                                        className="w-16 text-right text-xs font-bold tabular-nums bg-transparent border-0 focus:ring-0 p-0 pr-2"
+                                                        className="w-20 text-right text-xs font-bold tabular-nums bg-transparent border-0 focus:outline-none focus:ring-0 p-0 pr-2"
                                                     />
                                                 </div>
                                             </div>
@@ -1866,7 +1878,7 @@ export default function PosPage() {
                                             type="button"
                                             onClick={() => {
                                                 setOrderDiscountType('percent');
-                                                setOrderDiscountValue(0);
+                                                setOrderDiscountValue('');
                                             }}
                                             className={`px-2 py-0.5 rounded transition ${
                                                 orderDiscountType === 'percent'
@@ -1880,7 +1892,7 @@ export default function PosPage() {
                                             type="button"
                                             onClick={() => {
                                                 setOrderDiscountType('fixed');
-                                                setOrderDiscountValue(0);
+                                                setOrderDiscountValue('');
                                             }}
                                             className={`px-2 py-0.5 rounded transition ${
                                                 orderDiscountType === 'fixed'
@@ -1892,8 +1904,8 @@ export default function PosPage() {
                                         </button>
                                     </div>
                                 </div>
-                                <div className="flex-1 flex justify-between items-center bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 shadow-xs">
-                                    <span className="text-[10px] text-gray-400 font-semibold">
+                                <div className="flex-1 flex justify-between items-center bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 shadow-xs focus-within:ring-2 focus-within:ring-primary-200 focus-within:border-primary-400">
+                                    <span className="text-[10px] text-gray-500 font-semibold">
                                         {orderDiscountType === 'percent' ? '%' : 'LKR'}
                                     </span>
                                     <input
@@ -1901,9 +1913,20 @@ export default function PosPage() {
                                         min="0"
                                         max={orderDiscountType === 'percent' ? 100 : undefined}
                                         step="0.01"
+                                        placeholder="0"
                                         value={orderDiscountValue}
-                                        onChange={(e) => setOrderDiscountValue(e.target.value)}
-                                        className="w-20 text-right font-bold focus:outline-none text-xs bg-transparent border-0 p-0 focus:ring-0"
+                                        onChange={(e) => {
+                                            const v = e.target.value;
+                                            if (v === '') { setOrderDiscountValue(''); return; }
+                                            const n = Math.max(0, parseFloat(v) || 0);
+                                            if (orderDiscountType === 'percent' && n > 100) {
+                                                toast.error('Percentage discount max is 100%. Switch to Rs for a fixed amount.', { id: 'order-disc-cap' });
+                                                setOrderDiscountValue('100');
+                                                return;
+                                            }
+                                            setOrderDiscountValue(v);
+                                        }}
+                                        className="w-24 text-right font-bold focus:outline-none text-xs bg-transparent border-0 p-0 focus:ring-0"
                                     />
                                 </div>
                             </div>
@@ -3139,6 +3162,17 @@ export default function PosPage() {
                 }}
                 initialData={selectedCustomer || ((customerSearch || customerPhone) ? { displayName: customerSearch, primaryContact: { phone: customerPhone } } : null)}
                 isPosMode={true}
+            />
+
+            <ConfirmDialog
+                isOpen={isClearCartConfirmOpen}
+                onClose={() => setIsClearCartConfirmOpen(false)}
+                onConfirm={handleConfirmClearCart}
+                title="Clear all items?"
+                message="Are you sure you want to remove all items from the cart? This action cannot be undone."
+                confirmText="Clear All"
+                cancelText="Cancel"
+                variant="danger"
             />
 
             <style dangerouslySetInnerHTML={{

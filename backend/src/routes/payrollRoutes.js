@@ -3,7 +3,7 @@ import {
     processPayroll, getPayrolls, getPayrollById,
     approvePayroll, markPayrollPaid,
     getEmployeePayslip, previewPayslip, getMyPayslips,
-    getEpfEtfReport, getPayrollPayments,
+    getEpfEtfReport, getPayrollPayments, getEmployeeFinanceHistory,
 } from '../controllers/payrollController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 
@@ -14,6 +14,7 @@ const hrOnly = authorize('admin', 'manager', 'accountant');
 router.get('/my', getMyPayslips);
 router.get('/epf-etf', hrOnly, getEpfEtfReport);
 router.get('/payments', hrOnly, getPayrollPayments);
+router.get('/employee-history/:employeeId', hrOnly, getEmployeeFinanceHistory);
 router.post('/process', hrOnly, processPayroll);
 router.post('/preview', hrOnly, previewPayslip);
 router.get('/', hrOnly, getPayrolls);

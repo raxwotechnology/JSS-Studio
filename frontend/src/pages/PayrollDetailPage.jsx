@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle, DollarSign, FileText } from 'lucide-react';
+import { ArrowLeft, CheckCircle, DollarSign, FileText, History } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import PageHeader from '../components/ui/PageHeader';
@@ -87,7 +87,7 @@ export default function PayrollDetailPage() {
             key: 'employee', label: 'Employee', render: (r) => (
                 <div>
                     <p className="font-medium text-sm">{r.employeeName}</p>
-                    <p className="text-xs font-mono text-gray-500">{r.employeeCode}</p>
+                    <p className="text-xs tabular-nums text-gray-500">{r.employeeCode}</p>
                 </div>
             ),
         },
@@ -113,9 +113,9 @@ export default function PayrollDetailPage() {
         },
         {
             key: 'epf', label: 'EPF / ETF', render: (r) => (
-                <div className="text-xs whitespace-nowrap">
-                    <p className="text-red-600">8%: -{fmt(r.epfEmployeeContribution)}</p>
-                    <p className="text-gray-500">12%: {fmt(r.epfEmployerContribution)} · 3%: {fmt(r.etfContribution)}</p>
+                <div className="text-xs whitespace-nowrap tabular-nums">
+                    <p className="text-blue-700 font-medium">8%: -{fmt(r.epfEmployeeContribution)}</p>
+                    <p className="text-indigo-700">12%: {fmt(r.epfEmployerContribution)} · <span className="text-amber-700">ETF 3%: {fmt(r.etfContribution)}</span></p>
                 </div>
             ),
         },
@@ -124,14 +124,23 @@ export default function PayrollDetailPage() {
         { key: 'net', label: 'Net Pay', render: (r) => <span className="font-bold text-[#0F2744]">{fmt(r.netPay)}</span> },
         { key: 'payment', label: 'Status', render: (r) => <Badge variant={r.paymentStatus === 'paid' ? 'success' : 'default'}>{r.paymentStatus}</Badge> },
         {
-            key: 'actions', label: '', width: '50px', render: (r) => (
-                <button
-                    onClick={() => navigate(`/payroll/${p._id}/payslip/${r.employeeId}`)}
-                    className="p-1.5 hover:bg-gray-100 rounded"
-                    title="View Payslip"
-                >
-                    <FileText size={16} />
-                </button>
+            key: 'actions', label: 'Actions', width: '90px', render: (r) => (
+                <div className="flex items-center gap-1">
+                    <button
+                        onClick={() => navigate(`/payroll?employeeId=${r.employeeId}`)}
+                        className="p-1.5 hover:bg-indigo-50 text-indigo-700 rounded"
+                        title="Full Finance History"
+                    >
+                        <History size={16} />
+                    </button>
+                    <button
+                        onClick={() => navigate(`/payroll/${p._id}/payslip/${r.employeeId}`)}
+                        className="p-1.5 hover:bg-gray-100 rounded"
+                        title="View / Generate Payslip"
+                    >
+                        <FileText size={16} />
+                    </button>
+                </div>
             ),
         },
     ];
@@ -205,23 +214,32 @@ export default function PayrollDetailPage() {
                 }
             />
 
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-                <Card className="p-4"><p className="text-xs text-gray-500">Gross Earnings</p><p className="text-lg font-bold">{fmt(p.totalGrossEarnings)}</p></Card>
-                <Card className="p-4"><p className="text-xs text-gray-500">Total Deductions</p><p className="text-lg font-bold text-red-600">{fmt(p.totalDeductions)}</p></Card>
-                <Card className="p-4">
-                    <p className="text-xs text-gray-500">EPF (8% + 12%)</p>
-                    <p className="text-lg font-bold text-[#0F2744]">{fmt((p.totalEpfEmployee || 0) + (p.totalEpfEmployer || 0))}</p>
-                    <p className="text-[11px] text-gray-500">ETF (3%): {fmt(p.totalEtf)}</p>
-                </Card>
-                <Card className="p-4">
-                    <p className="text-xs text-gray-500">Loans &amp; Advances</p>
-                    <p className="text-lg font-bold text-amber-700">{fmt(totalLoans + totalAdvances)}</p>
-                    <p className="text-[11px] text-gray-500">L: {fmt(totalLoans)} · A: {fmt(totalAdvances)}</p>
-                </Card>
-                <Card className="p-4 border-primary-200 bg-primary-50/40">
-                    <p className="text-xs text-primary-700 font-medium">Net Payable</p>
-                    <p className="text-lg font-black text-primary-700">{fmt(p.totalNetPay)}</p>
-                </Card>
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
+                <div className="border rounded-lg p-3.5 bg-blue-50 text-blue-700 border-blue-200 min-w-0">
+                    <p className="text-xs font-medium">Gross Earnings</p>
+                    <p className="text-lg font-bold tabular-nums mt-0.5 truncate">{fmt(p.totalGrossEarnings)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Total earnings</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-red-50 text-red-700 border-red-200 min-w-0">
+                    <p className="text-xs font-medium">Total Deductions</p>
+                    <p className="text-lg font-bold tabular-nums mt-0.5 truncate">{fmt(p.totalDeductions)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">All deductions</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-indigo-50 text-indigo-700 border-indigo-200 min-w-0">
+                    <p className="text-xs font-medium">EPF (8% + 12%)</p>
+                    <p className="text-lg font-bold tabular-nums mt-0.5 truncate">{fmt((p.totalEpfEmployee || 0) + (p.totalEpfEmployer || 0))}</p>
+                    <p className="text-xs opacity-75 mt-0.5 truncate">ETF (3%): {fmt(p.totalEtf)}</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-yellow-50 text-yellow-700 border-yellow-200 min-w-0">
+                    <p className="text-xs font-medium">Loans &amp; Advances</p>
+                    <p className="text-lg font-bold tabular-nums mt-0.5 truncate">{fmt(totalLoans + totalAdvances)}</p>
+                    <p className="text-xs opacity-75 mt-0.5 truncate">L: {fmt(totalLoans)} · A: {fmt(totalAdvances)}</p>
+                </div>
+                <div className="border rounded-lg p-3.5 bg-green-50 text-green-700 border-green-200 min-w-0">
+                    <p className="text-xs font-medium">Net Payable</p>
+                    <p className="text-lg font-bold tabular-nums mt-0.5 truncate">{fmt(p.totalNetPay)}</p>
+                    <p className="text-xs opacity-75 mt-0.5">Final payout</p>
+                </div>
             </div>
 
             {p.status === 'paid' && (

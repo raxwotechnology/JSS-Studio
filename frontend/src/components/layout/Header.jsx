@@ -36,7 +36,7 @@ export default function Header({ onToggleSidebar }) {
                 {/* Hamburger toggle */}
                 <button
                     onClick={onToggleSidebar}
-                    className="p-2 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-900 transition"
+                    className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 transition"
                     aria-label="Toggle sidebar"
                 >
                     <Menu size={20} />
@@ -64,7 +64,7 @@ export default function Header({ onToggleSidebar }) {
 
                 <button
                     onClick={handleLogout}
-                    className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition"
+                    className="flex items-center gap-2 px-3.5 py-1.5 text-sm font-medium bg-red-600 text-white hover:bg-red-700 rounded-lg transition cursor-pointer"
                 >
                     <LogOut size={16} />
                     <span>Logout</span>

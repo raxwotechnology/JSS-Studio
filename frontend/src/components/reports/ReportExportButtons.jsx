@@ -83,22 +83,22 @@ export default function ReportExportButtons({
     return (
         <div className="flex items-center gap-2 shrink-0 flex-nowrap">
             <Button
-                variant="outline"
+                variant="excel"
                 size={size}
                 onClick={handleExcel}
                 loading={exportingType === 'excel'}
                 disabled={disabled || !!exportingType}
-                className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 whitespace-nowrap"
+                className="whitespace-nowrap"
             >
                 <FileSpreadsheet size={15} className="mr-1.5 shrink-0" /> Export Excel
             </Button>
             <Button
-                variant="primary"
+                variant="danger"
                 size={size}
                 onClick={handlePdf}
                 loading={exportingType === 'pdf'}
                 disabled={disabled || !!exportingType}
-                className="bg-[#0F2744] hover:bg-[#16365e] text-white whitespace-nowrap"
+                className="whitespace-nowrap"
             >
                 <FileText size={15} className="mr-1.5 shrink-0" /> Export PDF
             </Button>

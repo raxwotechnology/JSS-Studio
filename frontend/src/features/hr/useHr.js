@@ -73,7 +73,7 @@ export const usePayrollActions = () => {
         markPaid: useMutation({
             mutationFn: payrollApi.markPaid,
             onSuccess: () => {
-                invalidate(qc, ['payrolls', 'payroll', 'payroll-payments', 'epf-etf', 'hr-loans', 'hr-advances', 'bank-accounts', 'expenses'])();
+                invalidate(qc, ['payrolls', 'payroll', 'payroll-payments', 'epf-etf', 'employee-finance-history', 'hr-loans', 'hr-advances', 'bank-accounts', 'expenses'])();
                 toast.success('Payroll paid & synced with Loans, Advances & Expenses');
             },
             onError: onErr,
@@ -84,4 +84,13 @@ export const usePayslip = (payrollId, employeeId) => useQuery({
     queryKey: ['payslip', payrollId, employeeId],
     queryFn: () => payrollApi.getPayslip(payrollId, employeeId),
     enabled: !!payrollId && !!employeeId,
+});
+export const useEmployeeFinanceHistory = (employeeId) => useQuery({
+    queryKey: ['employee-finance-history', employeeId],
+    queryFn: () => payrollApi.getEmployeeHistory(employeeId),
+    enabled: !!employeeId,
+});
+export const usePreviewPayslip = () => useMutation({
+    mutationFn: payrollApi.preview,
+    onError: onErr,
 });

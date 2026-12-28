@@ -1,6 +1,6 @@
 import express from 'express';
 import {
-    createReturn, getReturns, getReturnById,
+    createReturn, updateReturn, getReturns, getReturnById,
     approveReturn, rejectReturn, receiveReturn,
     processReturn, issueCreditNote, completeReturn,
     getEligibleOrders,
@@ -14,7 +14,11 @@ router.route('/')
     .get(getReturns)
     .post(authorize('admin', 'manager', 'sales_manager', 'sales_rep', 'accountant'), createReturn);
 
-router.route('/:id').get(getReturnById);
+router.get('/eligible-orders', getEligibleOrders);
+
+router.route('/:id')
+    .get(getReturnById)
+    .put(authorize('admin', 'manager', 'sales_manager', 'sales_rep', 'accountant'), updateReturn);
 
 router.patch('/:id/approve', authorize('admin', 'manager', 'sales_manager'), approveReturn);
 router.patch('/:id/reject', authorize('admin', 'manager', 'sales_manager'), rejectReturn);
@@ -22,6 +26,5 @@ router.patch('/:id/receive', authorize('admin', 'manager', 'warehouse_staff'), r
 router.patch('/:id/process', authorize('admin', 'manager', 'warehouse_staff'), processReturn);
 router.patch('/:id/issue-credit-note', authorize('admin', 'manager', 'accountant'), issueCreditNote);
 router.patch('/:id/complete', authorize('admin', 'manager', 'accountant'), completeReturn);
-router.get('/eligible-orders', getEligibleOrders);
 
 export default router;
