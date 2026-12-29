@@ -10,6 +10,18 @@ export default defineConfig({
   build: {
     cssTarget: 'chrome80',
     target: 'es2020',
+    rolldownOptions: {
+      output: {
+        // Pages are split into their own chunks (see App.jsx). Group what they all share,
+        // otherwise every icon becomes a separate tiny request.
+        codeSplitting: {
+          groups: [
+            { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
+            { name: 'vendor', test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@tanstack|zustand|axios|react-hot-toast)[\\/]/ },
+          ],
+        },
+      },
+    },
   }
 })
 

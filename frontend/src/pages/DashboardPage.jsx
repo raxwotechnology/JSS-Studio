@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     DollarSign, ShoppingCart, TrendingUp, TrendingDown, AlertTriangle,
@@ -7,10 +7,6 @@ import {
     Landmark, FileCheck, Banknote, Wallet, UserCheck, ShieldCheck,
     Monitor, Receipt, ArrowLeftRight, Boxes, Clock, Layers,
 } from 'lucide-react';
-import {
-    LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
-    CartesianGrid, Legend,
-} from 'recharts';
 
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -21,6 +17,8 @@ import { useWarehouses } from '../features/warehouses/useWarehouses';
 import {
     useDashboardKpis, useRevenueChart, useTopProducts, useTopCustomers,
 } from '../features/reports/useReports';
+
+const RevenueExpensesChart = lazy(() => import('../components/reports/RevenueExpensesChart'));
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -415,31 +413,12 @@ export default function DashboardPage() {
                                     </span>
                                 )}
                             </div>
-                            <ResponsiveContainer width="100%" height={260}>
-                                <LineChart data={Array.isArray(revenueData?.data) ? revenueData.data : []}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                                    <XAxis dataKey="monthLabel" tick={{ fontSize: 12 }} />
-                                    <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
-                                    <Tooltip formatter={(v) => fmt(v)} />
-                                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                                    <Line
-                                        type="monotone"
-                                        dataKey="revenue"
-                                        name="Revenue"
-                                        stroke="#0F2744"
-                                        strokeWidth={2.5}
-                                        dot={{ fill: '#0F2744', r: 4 }}
-                                    />
-                                    <Line
-                                        type="monotone"
-                                        dataKey="expenses"
-                                        name="Expenses"
-                                        stroke="#EA6A12"
-                                        strokeWidth={2.5}
-                                        dot={{ fill: '#EA6A12', r: 4 }}
-                                    />
-                                </LineChart>
-                            </ResponsiveContainer>
+                            <Suspense fallback={<div style={{ height: 260 }} />}>
+                                <RevenueExpensesChart
+                                    data={Array.isArray(revenueData?.data) ? revenueData.data : []}
+                                    formatValue={fmt}
+                                />
+                            </Suspense>
                         </Card>
 
                         <Card className="p-5">

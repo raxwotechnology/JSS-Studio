@@ -12,7 +12,11 @@ const connectDB = async () => {
 
     if (!cached.promise) {
         const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://localhost:27017/jss_studio';
-        cached.promise = mongoose.connect(mongoUri).then((conn) => {
+        cached.promise = mongoose.connect(mongoUri, {
+            // The dashboard fires ~50 queries at once. Reuse a few connections rather than
+            // opening (and TLS-handshaking) one per query on every serverless cold start.
+            maxPoolSize: 10,
+        }).then((conn) => {
             console.log(`✓ MongoDB Connected: ${conn.connection.host}`);
             return conn;
         });

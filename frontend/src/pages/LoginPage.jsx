@@ -45,6 +45,12 @@ export default function LoginPage() {
     const [sentToHint, setSentToHint] = useState('');
     const [emailSentStatus, setEmailSentStatus] = useState(true);
 
+    // Fetch the dashboard code while the user is typing, so it opens immediately after sign-in
+    useEffect(() => {
+        import('./DashboardPage').catch(() => {});
+        import('../components/reports/RevenueExpensesChart').catch(() => {});
+    }, []);
+
     // Update browser title
     useEffect(() => {
         if (companyName) {
