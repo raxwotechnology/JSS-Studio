@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 
 import Card from '../components/ui/Card';
+import DashboardLoadError from '../components/reports/DashboardLoadError';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Select from '../components/ui/Select';
@@ -142,7 +143,7 @@ export default function DashboardPage() {
         [startDate, endDate, branchId]
     );
 
-    const { data: kpisData, isLoading, isFetching, refetch } = useDashboardKpis(queryParams);
+    const { data: kpisData, isLoading, isError, isFetching, refetch } = useDashboardKpis(queryParams);
     const { data: revenueData } = useRevenueChart({ months: 6, branchId: branchId || undefined });
     const { data: topProductsData } = useTopProducts({ ...queryParams, limit: 5 });
     const { data: topCustomersData } = useTopCustomers({ ...queryParams, limit: 5 });
@@ -348,7 +349,9 @@ export default function DashboardPage() {
                 </div>
             </Card>
 
-            {isLoading || !k ? (
+            {isError && !k ? (
+                <DashboardLoadError onRetry={() => refetch()} isRetrying={isFetching} />
+            ) : isLoading || !k ? (
                 <div className="py-20 text-center text-gray-500 font-medium">Loading dashboard overview...</div>
             ) : (
                 <>

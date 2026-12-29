@@ -47,6 +47,56 @@ const updateCustomerBalance = async (customerId, session) => {
 };
 
 /**
+ * Helper: same recalculation for many customers, in three database calls instead of three each
+ */
+const updateCustomerBalances = async (customerIds) => {
+    const ids = customerIds.map((id) => new mongoose.Types.ObjectId(id));
+    const [totals, customers] = await Promise.all([
+        Invoice.aggregate([
+            {
+                $match: {
+                    customerId: { $in: ids },
+                    paymentStatus: { $in: ['unpaid', 'partially_paid', 'overdue'] },
+                    deletedAt: null,
+                },
+            },
+            {
+                $group: {
+                    _id: '$customerId',
+                    totalBalance: { $sum: '$balanceDue' },
+                    overdueAmount: {
+                        $sum: { $cond: [{ $eq: ['$paymentStatus', 'overdue'] }, '$balanceDue', 0] },
+                    },
+                },
+            },
+        ]),
+        Customer.find({ _id: { $in: ids } }).select('creditStatus paymentTerms').lean(),
+    ]);
+    const totalsById = new Map(totals.map((t) => [String(t._id), t]));
+
+    const ops = [];
+    for (const customer of customers) {
+        const summary = totalsById.get(String(customer._id)) || { totalBalance: 0, overdueAmount: 0 };
+        const currentBalance = +summary.totalBalance.toFixed(2);
+        const next = {
+            currentBalance,
+            overdueAmount: +summary.overdueAmount.toFixed(2),
+            isOverdue: summary.overdueAmount > 0,
+            availableCredit: Math.max(0, (customer.paymentTerms?.creditLimit || 0) - currentBalance),
+        };
+        const changed = Object.keys(next).filter((key) => customer.creditStatus?.[key] !== next[key]);
+        if (changed.length === 0) continue;
+        ops.push({
+            updateOne: {
+                filter: { _id: customer._id },
+                update: { $set: Object.fromEntries(changed.map((key) => [`creditStatus.${key}`, next[key]])) },
+            },
+        });
+    }
+    if (ops.length > 0) await Customer.bulkWrite(ops);
+};
+
+/**
  * POST /api/invoices
  * Create manual invoice
  */
@@ -296,9 +346,7 @@ export const updateInvoiceAging = async (force = false) => {
     
     if (bulkOps.length > 0) {
         await Invoice.bulkWrite(bulkOps);
-        for (const cid of customerIdsToUpdate) {
-            await updateCustomerBalance(cid);
-        }
+        await updateCustomerBalances([...customerIdsToUpdate]);
     }
 
     lastInvoiceAgingUpdate = todayStr;
