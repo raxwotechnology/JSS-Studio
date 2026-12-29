@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { Outlet, useLocation, Navigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useMobile } from '../../hooks/useMobile';
@@ -6,6 +6,7 @@ import { canAccessModule, getModuleForPath } from '../../features/users/roleConf
 import api from '../../api/axios';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import PageLoader from '../ui/PageLoader';
 
 export default function AppLayout() {
     const { user, token, setUser } = useAuthStore();
@@ -55,7 +56,9 @@ export default function AppLayout() {
             <div className="flex-1 flex flex-col overflow-hidden min-w-0">
                 <Header onToggleSidebar={() => setSidebarOpen((o) => !o)} />
                 <main className="relative flex-1 overflow-y-auto p-4 md:p-6">
-                    <Outlet />
+                    <Suspense fallback={<PageLoader />}>
+                        <Outlet />
+                    </Suspense>
                 </main>
             </div>
         </div>

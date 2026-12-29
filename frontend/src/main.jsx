@@ -23,6 +23,17 @@ window.addEventListener('unhandledrejection', (event) => {
   }
 });
 
+// After a new deployment, tabs still open on the old version ask for page chunks that no
+// longer exist. Reload once to pick up the new version (at most once a minute, to avoid loops).
+window.addEventListener('vite:preloadError', (event) => {
+  const last = Number(sessionStorage.getItem('chunkReloadAt') || 0);
+  if (Date.now() - last > 60000) {
+    sessionStorage.setItem('chunkReloadAt', String(Date.now()));
+    event.preventDefault();
+    window.location.reload();
+  }
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
