@@ -10,6 +10,7 @@ import Select from '../../components/ui/Select';
 import Textarea from '../../components/ui/Textarea';
 import { customerFormSchema } from './customerSchemas';
 import { useCreateCustomer, useUpdateCustomer } from './useCustomers';
+import { isCompletePhone, PHONE_ERROR, toPhoneInput } from '../../utils/phone';
 import { useWarehouses } from '../warehouses/useWarehouses';
 
 export default function CustomerFormModal({ isOpen, onClose, customer = null }) {
@@ -132,7 +133,29 @@ export default function CustomerFormModal({ isOpen, onClose, customer = null }) 
         }
     }, [isOpen, customer, reset]);
 
+    const registerPhone = (name) => {
+        const field = register(name);
+        return {
+            ...field,
+            type: 'tel',
+            onChange: (e) => {
+                e.target.value = toPhoneInput(e.target.value);
+                return field.onChange(e);
+            },
+        };
+    };
+
     const onSubmit = async (data) => {
+        // Numbers saved before this rule are left alone unless they are changed
+        const invalidPhone = ['phone', 'mobile'].some((key) => {
+            const value = data.primaryContact?.[key];
+            return value && value !== customer?.primaryContact?.[key] && !isCompletePhone(value);
+        });
+        if (invalidPhone) {
+            toast.error(PHONE_ERROR);
+            return;
+        }
+
         const payload = {
             customerType: data.customerType,
             businessType: data.businessType || 'retailer',
@@ -239,12 +262,12 @@ export default function CustomerFormModal({ isOpen, onClose, customer = null }) 
                             <Input
                                 label="Phone"
                                 placeholder="07X XXX XXXX"
-                                {...register('primaryContact.phone')}
+                                {...registerPhone('primaryContact.phone')}
                             />
                             <Input
                                 label="Mobile (optional)"
                                 placeholder="07X XXX XXXX"
-                                {...register('primaryContact.mobile')}
+                                {...registerPhone('primaryContact.mobile')}
                             />
                         </div>
 
