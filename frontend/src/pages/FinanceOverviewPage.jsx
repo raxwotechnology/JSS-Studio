@@ -13,6 +13,7 @@ import {
 
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
+import DashboardLoadError from '../components/reports/DashboardLoadError';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Select from '../components/ui/Select';
@@ -85,7 +86,7 @@ export default function FinanceOverviewPage() {
         [startDate, endDate, branchId]
     );
 
-    const { data: kpisData, isLoading, isFetching, refetch: refetchKpis } = useDashboardKpis(queryParams);
+    const { data: kpisData, isLoading, isError, isFetching, refetch: refetchKpis } = useDashboardKpis(queryParams);
     const { data: revenueRes } = useRevenueChart({ months: 6, branchId: branchId || undefined });
     const { data: banksRes, refetch: refetchBanks } = useQuery({
         queryKey: ['bank-accounts'],
@@ -348,7 +349,9 @@ export default function FinanceOverviewPage() {
                 </div>
             </Card>
 
-            {isLoading || !k ? (
+            {isError && !k ? (
+                <DashboardLoadError onRetry={() => refetchKpis()} isRetrying={isFetching} />
+            ) : isLoading || !k ? (
                 <div className="py-20 text-center text-gray-500 font-medium">Loading finance overview...</div>
             ) : (
                 <>

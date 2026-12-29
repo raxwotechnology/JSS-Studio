@@ -32,6 +32,7 @@ import Payroll from '../models/Payroll.js';
 import User from '../models/User.js';
 import { updateInvoiceAging } from './invoiceController.js';
 import { updateBillAging } from './billController.js';
+import { agg, count, runBatched } from '../utils/batchQueries.js';
 
 const parseDateRange = (query = {}) => {
     const now = new Date();
@@ -147,84 +148,84 @@ export const getDashboardKpis = asyncHandler(async (req, res) => {
         // Finance: Bank Accounts, Transfers, Cheques
         bankAgg, bankByCategory, transferAgg, chequesAgg,
         // HR & Payroll (company-wide)
-        activeEmployees, attendanceAgg, pendingLeaves, loansAgg, advancesAgg, latestPayroll,
-    ] = await Promise.all([
-        Invoice.aggregate([
+        activeEmployees, attendanceAgg, pendingLeaves, loansAgg, advancesAgg, [latestPayroll],
+    ] = await runBatched(req.user._id, [
+        agg(Invoice, [
             { $match: { deletedAt: null, ...invoiceBranchMatch, invoiceDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, total: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
         ]),
-        Invoice.aggregate([
+        agg(Invoice, [
             { $match: { deletedAt: null, ...invoiceBranchMatch, invoiceDate: { $gte: prevStart, $lte: prevEnd } } },
             { $group: { _id: null, total: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
         ]),
-        Bill.aggregate([
+        agg(Bill, [
             { $match: { deletedAt: null, ...billBranchMatch, billDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, total: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
         ]),
-        Bill.aggregate([
+        agg(Bill, [
             { $match: { deletedAt: null, ...billBranchMatch, billDate: { $gte: prevStart, $lte: prevEnd } } },
             { $group: { _id: null, total: { $sum: '$grandTotal' } } },
         ]),
-        Expense.aggregate([
+        agg(Expense, [
             { $match: { deletedAt: null, status: { $ne: 'cancelled' }, date: { $gte: start, $lte: end } } },
             { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } },
         ]),
-        Expense.aggregate([
+        agg(Expense, [
             { $match: { deletedAt: null, status: { $ne: 'cancelled' }, date: { $gte: prevStart, $lte: prevEnd } } },
             { $group: { _id: null, total: { $sum: '$amount' } } },
         ]),
-        Payment.aggregate([
+        agg(Payment, [
             { $match: { deletedAt: null, direction: 'received', ...paymentInBranchMatch, paymentDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } },
         ]),
-        Payment.aggregate([
+        agg(Payment, [
             { $match: { deletedAt: null, direction: 'received', ...paymentInBranchMatch, paymentDate: { $gte: prevStart, $lte: prevEnd } } },
             { $group: { _id: null, total: { $sum: '$amount' } } },
         ]),
-        Payment.aggregate([
+        agg(Payment, [
             { $match: { deletedAt: null, direction: 'paid', paymentDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } },
         ]),
-        Payment.aggregate([
+        agg(Payment, [
             { $match: { deletedAt: null, direction: 'paid', paymentDate: { $gte: prevStart, $lte: prevEnd } } },
             { $group: { _id: null, total: { $sum: '$amount' } } },
         ]),
-        Expense.aggregate([
+        agg(Expense, [
             { $match: { deletedAt: null, status: 'paid', date: { $gte: start, $lte: end } } },
             { $group: { _id: null, total: { $sum: '$amount' } } },
         ]),
-        Expense.aggregate([
+        agg(Expense, [
             { $match: { deletedAt: null, status: 'paid', date: { $gte: prevStart, $lte: prevEnd } } },
             { $group: { _id: null, total: { $sum: '$amount' } } },
         ]),
         // Orders
-        SalesOrder.countDocuments({ deletedAt: null, ...salesOrderBranchMatch, orderDate: { $gte: today, $lt: tomorrow } }),
-        SalesOrder.countDocuments({ deletedAt: null, ...salesOrderBranchMatch, orderDate: { $gte: start, $lte: end } }),
-        SalesOrder.countDocuments({ deletedAt: null, ...salesOrderBranchMatch, status: 'draft' }),
-        SalesOrder.countDocuments({ deletedAt: null, ...salesOrderBranchMatch, status: 'approved' }),
+        count(SalesOrder, { deletedAt: null, ...salesOrderBranchMatch, orderDate: { $gte: today, $lt: tomorrow } }),
+        count(SalesOrder, { deletedAt: null, ...salesOrderBranchMatch, orderDate: { $gte: start, $lte: end } }),
+        count(SalesOrder, { deletedAt: null, ...salesOrderBranchMatch, status: 'draft' }),
+        count(SalesOrder, { deletedAt: null, ...salesOrderBranchMatch, status: 'approved' }),
         // A/R & A/P
-        Invoice.aggregate([
+        agg(Invoice, [
             { $match: { deletedAt: null, ...invoiceBranchMatch, paymentStatus: { $in: ['unpaid', 'partially_paid', 'overdue'] } } },
             { $group: { _id: null, total: { $sum: '$balanceDue' }, count: { $sum: 1 } } },
         ]),
-        Invoice.aggregate([
+        agg(Invoice, [
             { $match: { deletedAt: null, ...invoiceBranchMatch, paymentStatus: 'overdue' } },
             { $group: { _id: null, total: { $sum: '$balanceDue' }, count: { $sum: 1 } } },
         ]),
-        Bill.aggregate([
+        agg(Bill, [
             { $match: { deletedAt: null, ...billBranchMatch, paymentStatus: { $in: ['unpaid', 'partially_paid', 'overdue'] } } },
             { $group: { _id: null, total: { $sum: '$balanceDue' }, count: { $sum: 1 } } },
         ]),
         // People
-        Customer.countDocuments({ deletedAt: null, ...customerBranchMatch, status: 'active' }),
-        Customer.countDocuments({ deletedAt: null, ...customerBranchMatch, createdAt: { $gte: start, $lte: end } }),
-        Customer.countDocuments({ deletedAt: null, ...customerBranchMatch, 'creditStatus.onCreditHold': true }),
-        Supplier.countDocuments({ deletedAt: null, status: 'active' }),
-        Supplier.countDocuments({ deletedAt: null, createdAt: { $gte: start, $lte: end } }),
-        User.countDocuments({ isActive: true }),
+        count(Customer, { deletedAt: null, ...customerBranchMatch, status: 'active' }),
+        count(Customer, { deletedAt: null, ...customerBranchMatch, createdAt: { $gte: start, $lte: end } }),
+        count(Customer, { deletedAt: null, ...customerBranchMatch, 'creditStatus.onCreditHold': true }),
+        count(Supplier, { deletedAt: null, status: 'active' }),
+        count(Supplier, { deletedAt: null, createdAt: { $gte: start, $lte: end } }),
+        count(User, { isActive: true }),
         // Inventory
-        Product.countDocuments({ deletedAt: null }),
-        StockItem.aggregate([
+        count(Product, { deletedAt: null }),
+        agg(StockItem, [
             { $match: { ...stockBranchMatch } },
             {
                 $lookup: { from: 'products', localField: 'productId', foreignField: '_id', as: 'product' },
@@ -246,7 +247,7 @@ export const getDashboardKpis = asyncHandler(async (req, res) => {
                 },
             },
         ]),
-        StockItem.aggregate([
+        agg(StockItem, [
             { $match: { ...stockBranchMatch } },
             {
                 $group: {
@@ -274,65 +275,65 @@ export const getDashboardKpis = asyncHandler(async (req, res) => {
             },
             { $limit: 12 },
         ]),
-        StockMovement.aggregate([
+        agg(StockMovement, [
             { $match: { ...stockBranchMatch, createdAt: { $gte: start, $lte: end } } },
             { $group: { _id: '$direction', count: { $sum: 1 }, qty: { $sum: '$quantity' } } },
         ]),
         // Procurement
-        PurchaseOrder.aggregate([
+        agg(PurchaseOrder, [
             { $match: { deletedAt: null, ...poBranchMatch, poDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$grandTotal' } } },
         ]),
-        PurchaseOrder.countDocuments({
+        count(PurchaseOrder, {
             deletedAt: null,
             ...poBranchMatch,
             status: { $in: ['draft', 'pending_approval', 'approved', 'sent', 'partially_received'] },
         }),
-        GoodsReceiptNote.countDocuments({
+        count(GoodsReceiptNote, {
             deletedAt: null,
             ...(branch.isBranchFiltered ? { warehouseId: branch.branchObjId } : {}),
             createdAt: { $gte: start, $lte: end },
         }),
         // Manufacturing & Repairs
-        ProductionOrder.countDocuments({ deletedAt: null, ...prodBranchMatch, status: 'in_progress' }),
-        ProductionOrder.countDocuments({
+        count(ProductionOrder, { deletedAt: null, ...prodBranchMatch, status: 'in_progress' }),
+        count(ProductionOrder, {
             deletedAt: null,
             ...prodBranchMatch,
             status: { $in: ['completed', 'partially_completed'] },
             actualEndDate: { $gte: start, $lte: end },
         }),
-        BillOfMaterials.countDocuments({ deletedAt: null }),
-        RepairOrder.countDocuments({
+        count(BillOfMaterials, { deletedAt: null }),
+        count(RepairOrder, {
             deletedAt: null,
             ...repairBranchMatch,
             status: { $in: ['received', 'in_progress', 'pending', 'awaiting_parts'] },
         }),
-        RepairOrder.countDocuments({
+        count(RepairOrder, {
             deletedAt: null,
             ...repairBranchMatch,
             status: 'completed',
             completedAt: { $gte: start, $lte: end },
         }),
         // Returns, Damages & Credit Notes
-        CustomerReturn.aggregate([
+        agg(CustomerReturn, [
             { $match: { deletedAt: null, ...custReturnBranchMatch, requestDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$totalReturnValue' } } },
         ]),
-        SupplierReturn.aggregate([
+        agg(SupplierReturn, [
             { $match: { deletedAt: null, ...suppReturnBranchMatch, returnDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$totalReturnValue' } } },
         ]),
-        DamageRecord.aggregate([
+        agg(DamageRecord, [
             { $match: { deletedAt: null, ...stockBranchMatch, createdAt: { $gte: start, $lte: end } } },
             { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$totalValue' } } },
         ]),
-        CreditNote.aggregate([
+        agg(CreditNote, [
             { $match: { deletedAt: null, ...creditNoteBranchMatch, issueDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$amount' }, remaining: { $sum: '$remainingAmount' } } },
         ]),
         // POS Sessions
-        PosSession.countDocuments({ status: 'open' }),
-        PosSession.aggregate([
+        count(PosSession, { status: 'open' }),
+        agg(PosSession, [
             { $match: { openedAt: { $gte: start, $lte: end } } },
             {
                 $group: {
@@ -344,25 +345,25 @@ export const getDashboardKpis = asyncHandler(async (req, res) => {
             },
         ]),
         // Finance
-        BankAccount.aggregate([
+        agg(BankAccount, [
             { $match: { deletedAt: null, isActive: true } },
             { $group: { _id: null, total: { $sum: '$currentBalance' }, count: { $sum: 1 } } },
         ]),
-        BankAccount.aggregate([
+        agg(BankAccount, [
             { $match: { deletedAt: null, isActive: true } },
             { $group: { _id: '$category', total: { $sum: '$currentBalance' }, count: { $sum: 1 } } },
         ]),
-        FundTransfer.aggregate([
+        agg(FundTransfer, [
             { $match: { deletedAt: null, transferDate: { $gte: start, $lte: end } } },
             { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$amount' } } },
-        ]).catch(() => []),
-        Cheque.aggregate([
+        ]),
+        agg(Cheque, [
             { $match: { deletedAt: null } },
             { $group: { _id: { status: '$status', direction: '$direction' }, count: { $sum: 1 }, total: { $sum: '$amount' } } },
         ]),
         // HR & Payroll
-        Employee.countDocuments({ deletedAt: null, status: 'active' }),
-        Attendance.aggregate([
+        count(Employee, { deletedAt: null, status: 'active' }),
+        agg(Attendance, [
             { $match: { date: { $gte: start, $lte: end } } },
             {
                 $group: {
@@ -372,8 +373,8 @@ export const getDashboardKpis = asyncHandler(async (req, res) => {
                 },
             },
         ]),
-        LeaveRequest.countDocuments({ deletedAt: null, status: 'pending' }),
-        Loan.aggregate([
+        count(LeaveRequest, { deletedAt: null, status: 'pending' }),
+        agg(Loan, [
             {
                 $group: {
                     _id: '$status',
@@ -381,8 +382,8 @@ export const getDashboardKpis = asyncHandler(async (req, res) => {
                     remaining: { $sum: { $ifNull: ['$remainingBalance', 0] } },
                 },
             },
-        ]).catch(() => []),
-        Advance.aggregate([
+        ]),
+        agg(Advance, [
             {
                 $group: {
                     _id: '$status',
@@ -390,8 +391,18 @@ export const getDashboardKpis = asyncHandler(async (req, res) => {
                     total: { $sum: { $ifNull: ['$amount', 0] } },
                 },
             },
-        ]).catch(() => []),
-        Payroll.findOne().sort({ periodYear: -1, periodMonth: -1 }).lean(),
+        ]),
+        agg(Payroll, [
+            { $match: { deletedAt: null } },
+            { $sort: { periodYear: -1, periodMonth: -1 } },
+            { $limit: 1 },
+            {
+                $project: {
+                    payrollNumber: 1, periodMonth: 1, periodYear: 1, status: 1,
+                    totalNetPay: 1, totalEpfEmployee: 1, totalEpfEmployer: 1, totalEtf: 1,
+                },
+            },
+        ]),
     ]);
 
     const revenueThis = currInvoices[0]?.total || 0;
@@ -420,7 +431,7 @@ export const getDashboardKpis = asyncHandler(async (req, res) => {
     const chequeClearedTotal = chequesAgg
         .filter((c) => c._id?.status === 'cleared')
         .reduce((s, c) => s + (c.total || 0), 0);
-    const chequeBouncedCount = chequesAgg
+    const chequesBouncedCount = chequesAgg
         .filter((c) => c._id?.status === 'bounced')
         .reduce((s, c) => s + (c.count || 0), 0);
 
