@@ -7,7 +7,8 @@ import toast from 'react-hot-toast';
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import { useCompanySettings } from '../features/settings/useSettings';
-import { downloadQuickReportPdf, downloadQuickReportExcel } from '../features/reports/quickPdfExport';
+import { choosePaper } from '../store/paperDialogStore';
+import { downloadQuickReportPdf, downloadQuickReportExcel, quickReportOrientation } from '../features/reports/quickPdfExport';
 
 const reportGroups = [
     {
@@ -82,6 +83,7 @@ export default function ReportsPage() {
         address: s.address || '',
         phone: s.phone || '',
         email: s.email || 'jssstudio@gmail.com',
+        logo: s.logoUrl,
     };
 
     const handleDownload = async (e, report, type) => {
@@ -93,7 +95,13 @@ export default function ReportsPage() {
                 await downloadQuickReportExcel(report.key, { startDate, endDate, company });
                 toast.success(`${report.title} Excel downloaded`);
             } else {
-                await downloadQuickReportPdf(report.key, { startDate, endDate, company });
+                const page = await choosePaper({
+                    title: 'Download PDF',
+                    confirmLabel: 'Download PDF',
+                    orientation: quickReportOrientation(report.key),
+                });
+                if (!page) return;
+                await downloadQuickReportPdf(report.key, { startDate, endDate, company, page });
                 toast.success(`${report.title} PDF downloaded`);
             }
         } catch (err) {

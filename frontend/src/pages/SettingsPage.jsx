@@ -1402,6 +1402,10 @@ export default function SettingsPage() {
                                             onChange={(e) => updateNested('formatting', 'paperSize', e.target.value)}
                                             options={[
                                                 { value: 'A4', label: 'A4 (Standard)' },
+                                                { value: 'A3', label: 'A3' },
+                                                { value: 'A5', label: 'A5' },
+                                                { value: 'Letter', label: 'Letter' },
+                                                { value: 'Legal', label: 'Legal' },
                                                 { value: '80mm', label: '80mm Thermal Receipt' },
                                                 { value: '58mm', label: '58mm Thermal Receipt' },
                                             ]}

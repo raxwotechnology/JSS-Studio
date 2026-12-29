@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 
 import App from './App.jsx';
+import PaperSizeDialog from './components/print/PaperSizeDialog.jsx';
 import './index.css';
 
 // Suppress noisy extension/browser errors
@@ -53,6 +54,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <BrowserRouter>
         <Toaster position="top-right" />
         <App />
+        <PaperSizeDialog />
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>

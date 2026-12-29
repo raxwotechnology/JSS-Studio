@@ -2,14 +2,16 @@ import ExcelJS from 'exceljs';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import brandLogoUrl from '../images/logo.jpg';
+import { choosePaper } from '../store/paperDialogStore';
+import { getPaper } from './paperSizes';
 
-// JSS Studio Brand Palette (matched to logo.jpg & system UI)
+// JSS Studio Brand Palette for reports
 const BRAND = {
-    navyHex: 'FF0F2744',      // Deep Navy (NG + NEW GUNASINGHE)
+    navyHex: 'FF0F2744',      // Deep Navy
     navyRgb: [15, 39, 68],
     blueHex: 'FF1E3A8A',      // System Primary Blue-900
     blueRgb: [30, 58, 138],
-    orangeHex: 'FFEA6A12',    // Brand Hardware Orange (H + wrench + HARDWARE)
+    orangeHex: 'FFEA6A12',    // Accent Orange
     orangeRgb: [234, 106, 18],
     softBgHex: 'FFF4F7FB',    // Soft Navy-tinted alternate row
     softBgRgb: [244, 247, 251],
@@ -19,15 +21,15 @@ const BRAND = {
     textRgb: [15, 23, 42],
 };
 
-let cachedLogoPromise = null;
+const logoCache = new Map();
 
 /**
- * Loads the NGH brand logo and trims excessive white margins via offscreen canvas
+ * Loads a logo and trims excessive white margins via offscreen canvas
  * so it sits crisply inside the PDF header badge.
  */
-const getCroppedBrandLogo = () => {
-    if (cachedLogoPromise) return cachedLogoPromise;
-    cachedLogoPromise = new Promise((resolve) => {
+const loadLogo = (src) => {
+    if (logoCache.has(src)) return logoCache.get(src);
+    const promise = new Promise((resolve) => {
         try {
             const img = new Image();
             img.crossOrigin = 'anonymous';
@@ -85,12 +87,13 @@ const getCroppedBrandLogo = () => {
                 }
             };
             img.onerror = () => resolve(null);
-            img.src = brandLogoUrl;
+            img.src = src;
         } catch {
             resolve(null);
         }
     });
-    return cachedLogoPromise;
+    logoCache.set(src, promise);
+    return promise;
 };
 
 const sanitizeSheetName = (name) =>
@@ -135,6 +138,13 @@ const parseNumericValue = (val) => {
         }
     }
     return null;
+};
+
+const formatPdfCell = (header, raw) => {
+    const num = isNumericHeader(header) ? parseNumericValue(raw) : null;
+    return num === null
+        ? String(raw ?? '')
+        : num.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
 const triggerDownload = (buffer, filename) => {
@@ -443,6 +453,9 @@ export const exportReportToExcel = async ({
 /**
  * Export structured report data to a clean, brand-matched PDF template
  * featuring the JSS Studio logo and navy/orange color palette.
+ *
+ * Asks for the paper size unless `page` ({ paper, orientation }) is given.
+ * Resolves to true when the file is saved, false if the user cancels.
  */
 export const exportReportToPdf = async ({
     title = 'Business Report',
@@ -452,31 +465,48 @@ export const exportReportToPdf = async ({
     summary = [],
     sections = [],
     orientation = 'portrait',
+    page,
 }) => {
-    const logo = await getCroppedBrandLogo();
-    const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
+    const chosen = page || await choosePaper({ title: 'Download PDF', confirmLabel: 'Download PDF', orientation });
+    if (!chosen) return false;
+
+    // The logo from Settings, or the built-in one if none is set or it cannot be loaded
+    const logo = (company.logo && await loadLogo(company.logo)) || await loadLogo(brandLogoUrl);
+    const doc = new jsPDF({
+        orientation: chosen.orientation,
+        unit: 'mm',
+        format: [getPaper(chosen.paper).width, getPaper(chosen.paper).height],
+    });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 14;
+    // The layout is drawn for A4; k resizes it for other papers. The limits keep small
+    // paper readable and let wide tables use some of the extra room on large paper.
+    const k = Math.min(1.25, Math.max(0.72, pageWidth / (chosen.orientation === 'landscape' ? 297 : 210)));
+    const margin = 14 * k;
 
-    // ── Brand Header Banner (Deep Navy + Hardware Orange Accent) ──
-    const bannerH = 36;
+    // Writes one line of text, shrinking it if it is wider than maxWidth
+    const fitText = (text, x, y, size, maxWidth, options) => {
+        doc.setFontSize(size);
+        const width = doc.getTextWidth(text);
+        if (width > maxWidth) doc.setFontSize(Math.max(size * 0.6, (size * maxWidth) / width));
+        const line = doc.getTextWidth(text) > maxWidth ? `${doc.splitTextToSize(text, maxWidth - 3 * k)[0]}...` : text;
+        doc.text(line, x, y, options);
+    };
+
+    // ── Brand Header Banner (Deep Navy + Orange Accent) ──
+    const bannerH = 36 * k;
     doc.setFillColor(...BRAND.navyRgb);
     doc.rect(0, 0, pageWidth, bannerH, 'F');
     doc.setFillColor(...BRAND.orangeRgb);
-    doc.rect(0, bannerH, pageWidth, 2, 'F');
+    doc.rect(0, bannerH, pageWidth, 2 * k, 'F');
 
     let textStartX = margin;
 
     if (logo?.dataUrl) {
-        const boxW = 30;
-        const boxH = 24;
-        const boxY = 6;
-        doc.setFillColor(255, 255, 255);
-        doc.roundedRect(margin, boxY, boxW, boxH, 2.2, 2.2, 'F');
-
-        const innerPad = 1.8;
-        const maxW = boxW - innerPad * 2;
+        const boxH = 24 * k;
+        const boxY = 6 * k;
+        const innerPad = 1.8 * k;
+        const maxW = 30 * k - innerPad * 2;
         const maxH = boxH - innerPad * 2;
         let imgW = maxW;
         let imgH = imgW / (logo.aspect || 1.25);
@@ -484,52 +514,62 @@ export const exportReportToPdf = async ({
             imgH = maxH;
             imgW = imgH * (logo.aspect || 1.25);
         }
+        // White frame that follows the shape of the logo
+        const boxW = imgW + innerPad * 2;
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(margin, boxY, boxW, boxH, 2.2 * k, 2.2 * k, 'F');
         const imgX = margin + (boxW - imgW) / 2;
         const imgY = boxY + (boxH - imgH) / 2;
         doc.addImage(logo.dataUrl, 'JPEG', imgX, imgY, imgW, imgH);
-        textStartX = margin + boxW + 5;
+        textStartX = margin + boxW + 5 * k;
     }
+
+    const headerWidth = pageWidth - margin - textStartX;
 
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14.5);
-    doc.text((company.name || 'JSS Studio').toUpperCase(), textStartX, 13.5);
+    fitText((company.name || 'JSS Studio').toUpperCase(), textStartX, 13.5 * k, 14.5 * k, headerWidth);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
     doc.setTextColor(203, 213, 225);
     const contactLine = [company.address, company.phone ? `Tel: ${company.phone}` : '', company.email]
         .filter(Boolean)
         .join('  |  ');
     if (contactLine) {
-        doc.text(contactLine, textStartX, 19);
+        fitText(contactLine, textStartX, 19 * k, 8.2 * k, headerWidth);
     }
 
     doc.setDrawColor(255, 255, 255);
     doc.setLineWidth(0.2);
     doc.setGState?.(new doc.GState({ opacity: 0.18 }));
-    doc.line(textStartX, 22.5, pageWidth - margin, 22.5);
+    doc.line(textStartX, 22.5 * k, pageWidth - margin, 22.5 * k);
     doc.setGState?.(new doc.GState({ opacity: 1 }));
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(255, 255, 255);
-    doc.text(title, textStartX, 29);
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.2);
-    doc.setTextColor(253, 186, 116); // Soft orange tint on dark navy
+    // Title on the left with the subtitle on the right, or under it when both do not fit
     const rightText = subtitle || `Generated: ${new Date().toLocaleDateString('en-LK')}`;
-    doc.text(rightText, pageWidth - margin, 29, { align: 'right' });
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2 * k);
+    const rightWidth = doc.getTextWidth(rightText);
+    doc.setFontSize(11 * k);
+    const oneLine = doc.getTextWidth(title) + rightWidth + 4 * k <= headerWidth;
 
-    let cursorY = bannerH + 9;
+    doc.setTextColor(255, 255, 255);
+    fitText(title, textStartX, (oneLine ? 29 : 27.5) * k, 11 * k, headerWidth);
+    doc.setTextColor(253, 186, 116); // Soft orange tint on dark navy
+    if (oneLine) {
+        fitText(rightText, pageWidth - margin, 29 * k, 8.2 * k, headerWidth, { align: 'right' });
+    } else {
+        fitText(rightText, textStartX, 32.5 * k, 8.2 * k, headerWidth);
+    }
+
+    let cursorY = bannerH + 9 * k;
 
     // ── Executive KPI Summary Boxes ──
     if (summary.length > 0) {
         const cols = Math.min(4, summary.length);
-        const gap = 3.5;
+        const gap = 3.5 * k;
         const boxW = (pageWidth - margin * 2 - gap * (cols - 1)) / cols;
-        const boxH = 17;
+        const boxH = 17 * k;
 
         summary.slice(0, 4).forEach((kpi, i) => {
             const x = margin + i * (boxW + gap);
@@ -538,39 +578,37 @@ export const exportReportToPdf = async ({
             doc.setFillColor(...BRAND.softBgRgb);
             doc.setDrawColor(...BRAND.borderRgb);
             doc.setLineWidth(0.25);
-            doc.roundedRect(x, cursorY, boxW, boxH, 1.8, 1.8, 'FD');
+            doc.roundedRect(x, cursorY, boxW, boxH, 1.8 * k, 1.8 * k, 'FD');
 
             // Top accent bar
             doc.setFillColor(...accent);
-            doc.rect(x, cursorY, boxW, 1.2, 'F');
+            doc.rect(x, cursorY, boxW, 1.2 * k, 'F');
 
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(6.8);
             doc.setTextColor(...BRAND.mutedRgb);
-            doc.text(String(kpi.label || '').toUpperCase().slice(0, 28), x + 3.2, cursorY + 6.5);
+            fitText(String(kpi.label || '').toUpperCase(), x + 3.2 * k, cursorY + 6.5 * k, 6.8 * k, boxW - 6.4 * k);
 
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(10.5);
             doc.setTextColor(...BRAND.navyRgb);
-            doc.text(String(kpi.value ?? '—').slice(0, 24), x + 3.2, cursorY + 13.5);
+            fitText(String(kpi.value ?? '—'), x + 3.2 * k, cursorY + 13.5 * k, 10.5 * k, boxW - 6.4 * k);
         });
-        cursorY += boxH + 7.5;
+        cursorY += boxH + 7.5 * k;
     }
 
     // ── Table Sections ──
     sections.forEach((sec) => {
-        if (cursorY > pageHeight - 30) {
+        if (cursorY > pageHeight - 30 * k) {
             doc.addPage();
-            cursorY = 18;
+            cursorY = 18 * k;
         }
         if (sec.title) {
             doc.setFillColor(...BRAND.orangeRgb);
-            doc.rect(margin, cursorY - 3.6, 1.5, 4.6, 'F');
+            doc.rect(margin, cursorY - 3.6 * k, 1.5 * k, 4.6 * k, 'F');
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(10.5);
+            doc.setFontSize(10.5 * k);
             doc.setTextColor(...BRAND.navyRgb);
-            doc.text(sec.title, margin + 3.2, cursorY);
-            cursorY += 3.5;
+            doc.text(sec.title, margin + 3.2 * k, cursorY);
+            cursorY += 3.5 * k;
         }
 
         const headers = sec.headers || [];
@@ -585,14 +623,26 @@ export const exportReportToPdf = async ({
             }
         });
 
+        // Tables with many columns get smaller text, so numbers and words are not split over two lines
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8 * k);
+        const neededWidth = headers.reduce((sum, h, idx) => {
+            const words = [h, ...(sec.rows || []).map((r) => formatPdfCell(h, r[idx]))].flatMap((t) => String(t).split(/\s+/));
+            // Very long words (such as emails) may still wrap
+            const longest = Math.min(30 * k, Math.max(...words.map((w) => doc.getTextWidth(w))));
+            return sum + longest + 5.4 * k;
+        }, 0);
+        const t = k * Math.min(1, Math.max(0.5, (pageWidth - margin * 2) / neededWidth));
+
         autoTable(doc, {
             startY: cursorY,
             head: [headers],
             body: sec.rows || [],
-            margin: { left: margin, right: margin },
+            margin: { left: margin, right: margin, top: margin, bottom: 15 * k },
+            rowPageBreak: 'avoid',
             styles: {
-                fontSize: 8,
-                cellPadding: 2.6,
+                fontSize: 8 * t,
+                cellPadding: 2.6 * t,
                 textColor: BRAND.textRgb,
                 lineColor: BRAND.borderRgb,
                 lineWidth: 0.12,
@@ -602,7 +652,7 @@ export const exportReportToPdf = async ({
                 fillColor: BRAND.navyRgb,
                 textColor: [255, 255, 255],
                 fontStyle: 'bold',
-                fontSize: 8,
+                fontSize: 8 * t,
                 lineColor: BRAND.orangeRgb,
                 lineWidth: { bottom: 0.5 },
             },
@@ -611,14 +661,16 @@ export const exportReportToPdf = async ({
             },
             columnStyles: dynamicColumnStyles,
             didParseCell: (data) => {
+                // columnStyles only reach body cells, so line the headings up with their columns
+                if (data.section === 'head') {
+                    data.cell.styles.halign = dynamicColumnStyles[data.column.index]?.halign || 'left';
+                    return;
+                }
                 if (data.section !== 'body') return;
                 const header = String(headers[data.column.index] || '').trim();
                 const val = String(data.cell.raw ?? '').toLowerCase();
                 if (isNumericHeader(header)) {
-                    const num = parseNumericValue(data.cell.raw);
-                    if (num !== null) {
-                        data.cell.text = [num.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })];
-                    }
+                    data.cell.text = [formatPdfCell(header, data.cell.raw)];
                 }
                 if (/^status$/i.test(header)) {
                     if (['active', 'in stock', 'paid', 'cleared'].includes(val)) {
@@ -641,7 +693,7 @@ export const exportReportToPdf = async ({
             },
         });
 
-        cursorY = doc.lastAutoTable.finalY + 8;
+        cursorY = doc.lastAutoTable.finalY + 8 * k;
     });
 
     // ── Branded Page Footer ──
@@ -650,24 +702,25 @@ export const exportReportToPdf = async ({
         doc.setPage(p);
         doc.setDrawColor(...BRAND.borderRgb);
         doc.setLineWidth(0.25);
-        doc.line(margin, pageHeight - 11.5, pageWidth - margin, pageHeight - 11.5);
+        doc.line(margin, pageHeight - 11.5 * k, pageWidth - margin, pageHeight - 11.5 * k);
 
         const compLabel = company.name || 'JSS Studio';
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
+        doc.setFontSize(7.5 * k);
         doc.setTextColor(...BRAND.navyRgb);
-        doc.text(compLabel, margin, pageHeight - 7);
+        doc.text(compLabel, margin, pageHeight - 7 * k);
         const compLabelW = doc.getTextWidth(compLabel);
 
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(...BRAND.mutedRgb);
         doc.text(
             `•  Generated ${new Date().toLocaleString('en-LK')}`,
-            margin + compLabelW + 2.5,
-            pageHeight - 7
+            margin + compLabelW + 2.5 * k,
+            pageHeight - 7 * k
         );
-        doc.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 7, { align: 'right' });
+        doc.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 7 * k, { align: 'right' });
     }
 
     doc.save(`${filename}_${new Date().toISOString().slice(0, 10)}.pdf`);
+    return true;
 };

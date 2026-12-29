@@ -308,6 +308,7 @@ export default function ProductsPage() {
                 address: s.address || '',
                 phone: s.phone || '',
                 email: s.email || 'jssstudio@gmail.com',
+                logo: s.logoUrl,
             };
 
             const selectedCat = categoryOptions.find((c) => c.value === filters.categoryId)?.label || 'All Categories';
@@ -377,7 +378,7 @@ export default function ProductsPage() {
                 });
                 toast.success('Excel report downloaded');
             } else {
-                await exportReportToPdf({
+                const saved = await exportReportToPdf({
                     title: 'Product Catalog Report',
                     subtitle,
                     filename: 'products-report',
@@ -386,7 +387,7 @@ export default function ProductsPage() {
                     sections: [{ title: 'Product Catalog', headers, rows }],
                     orientation: 'landscape',
                 });
-                toast.success('PDF report downloaded');
+                if (saved) toast.success('PDF report downloaded');
             }
         } catch (err) {
             toast.error(err.response?.data?.message || 'Failed to export products');

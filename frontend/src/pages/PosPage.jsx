@@ -39,6 +39,7 @@ import { paymentsApi } from '../features/payments/paymentsApi';
 
 import { useAuthStore } from '../store/authStore';
 import { useMobile } from '../hooks/useMobile';
+import { isCompletePhone, PHONE_ERROR, phoneKey, toPhoneInput } from '../utils/phone';
 
 export default function PosPage() {
     const { user } = useAuthStore();
@@ -421,12 +422,13 @@ export default function PosPage() {
         return result;
     }, [products, activeCategory, searchQuery]);
 
-    const normalizePhone = (p) => String(p || '').replace(/[\s\-()]/g, '').toLowerCase();
+    // +94771234567 and 0771234567 both become 0771234567
+    const normalizePhone = (p) => (phoneKey(p) ? `0${phoneKey(p)}` : '');
 
     const customerSuggestions = useMemo(() => {
         if ((!customerSearch && !phoneSearch) || customerId) return [];
         const q = customerSearch.toLowerCase();
-        const ph = normalizePhone(phoneSearch);
+        const ph = toPhoneInput(phoneSearch);
         return customers.filter(c => {
             const cPhone = normalizePhone(c.primaryContact?.phone);
             const cMobile = normalizePhone(c.primaryContact?.mobile);
@@ -443,7 +445,7 @@ export default function PosPage() {
 
     const phoneSuggestions = useMemo(() => {
         if (!phoneSearch || customerId) return [];
-        const ph = normalizePhone(phoneSearch);
+        const ph = toPhoneInput(phoneSearch);
         if (!ph) return [];
         return customers.filter(c => {
             const cPhone = normalizePhone(c.primaryContact?.phone);
@@ -808,6 +810,7 @@ export default function PosPage() {
                 setCustomerSearch('');
                 setPhoneSearch('');
             } else {
+                if (enteredPhone && !isCompletePhone(enteredPhone)) throw new Error(PHONE_ERROR);
                 const autoName = customerSearch.trim() || `Customer (${enteredPhone})`;
                 const newCust = await createCustomer.mutateAsync({
                     displayName: autoName,
@@ -2125,13 +2128,13 @@ export default function PosPage() {
                                     className="w-full px-3 pr-8 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-primary-500 outline-none border-gray-300"
                                     value={customerPhone}
                                     onChange={(e) => {
-                                        const val = e.target.value;
+                                        const val = toPhoneInput(e.target.value);
                                         setCustomerPhone(val);
                                         setCheckoutSmsPhone(val);
                                         setPhoneSearch(val);
 
                                         const norm = normalizePhone(val);
-                                        if (!norm) {
+                                        if (!val) {
                                             setCustomerId('');
                                             setCustomerSearch('');
                                             return;
@@ -2141,7 +2144,7 @@ export default function PosPage() {
                                         const exactMatch = customers.find((c) => {
                                             const cPhone = normalizePhone(c.primaryContact?.phone);
                                             const cMobile = normalizePhone(c.primaryContact?.mobile);
-                                            return (cPhone && cPhone === norm) || (cMobile && cMobile === norm);
+                                            return norm && (cPhone === norm || cMobile === norm);
                                         });
 
                                         if (exactMatch) {
@@ -2800,11 +2803,12 @@ export default function PosPage() {
                                 </label>
                                 <input
                                     type="tel"
-                                    placeholder="07X XXX XXXX or +947XXXXXXXX"
+                                    placeholder="07X XXX XXXX"
                                     value={checkoutSmsPhone}
                                     onChange={(e) => {
-                                        setCheckoutSmsPhone(e.target.value);
-                                        setCustomerPhone(e.target.value);
+                                        const val = toPhoneInput(e.target.value);
+                                        setCheckoutSmsPhone(val);
+                                        setCustomerPhone(val);
                                     }}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500 font-medium"
                                 />
@@ -2903,6 +2907,11 @@ export default function PosPage() {
                                 createOrder.isPending
                             }
                             onClick={async () => {
+                                const phone = (checkoutSmsPhone || customerPhone).trim();
+                                if (!customerId && phone && !isCompletePhone(phone)) {
+                                    toast.error(PHONE_ERROR);
+                                    return;
+                                }
                                 setIsCalculatorModalOpen(false);
                                 await handleCheckout(false, {
                                     method: posPaymentMethod,

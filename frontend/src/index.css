@@ -35,42 +35,58 @@
   }
 }
 
-/* Print styles */
+/* Print styles: utils/printElement.js puts a copy of the document in #print-root */
+#print-root {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  background: white;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+#print-root > :not(style) {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+#print-root .no-print {
+  display: none !important;
+}
+
 @media print {
-  body * {
-    visibility: hidden;
-  }
-
-  .print-container,
-  .print-container *,
-  .print-thermal-container,
-  .print-thermal-container * {
-    visibility: visible;
-  }
-
-  .print-container {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    margin: 0;
-    padding: 20mm;
-    box-shadow: none;
-  }
-
-  .print-thermal-container {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    margin: 0;
-    padding: 0;
-    box-shadow: none;
-  }
-
-  /* Hide app shell when printing */
   .no-print {
     display: none !important;
   }
 
+  body.printing {
+    margin: 0;
+    background: white;
+  }
+
+  body.printing > :not(#print-root) {
+    display: none !important;
+  }
+
+  #print-root {
+    position: static;
+  }
+
+  #print-root.print-receipt {
+    margin: 0 auto;
+  }
+
+  #print-root tr,
+  #print-root .print-keep {
+    break-inside: avoid;
+  }
+
+  #print-root thead {
+    display: table-header-group;
+  }
 }

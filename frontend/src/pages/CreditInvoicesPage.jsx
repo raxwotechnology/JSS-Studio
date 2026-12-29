@@ -19,6 +19,7 @@ import { customersApi } from '../features/customers/customersApi';
 import { productsApi } from '../features/products/productsApi';
 import { paymentsApi } from '../features/payments/paymentsApi';
 import api from '../api/axios';
+import { customerHasPhone, isCompletePhone, PHONE_ERROR, phoneKey, toPhoneInput } from '../utils/phone';
 
 const fmt = (n) =>
     new Intl.NumberFormat('en-LK', {
@@ -37,6 +38,24 @@ const STATUS_BADGE = {
     paid: 'success',
     cancelled: 'default',
 };
+
+function CustomerSuggestions({ customers, onSelect }) {
+    return (
+        <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white border rounded-xl shadow-xl overflow-hidden">
+            {customers.map((c) => (
+                <button
+                    key={c._id}
+                    type="button"
+                    onClick={() => onSelect(c)}
+                    className="w-full text-left px-3 py-2 text-xs hover:bg-indigo-50 border-b last:border-0"
+                >
+                    <p className="font-bold text-gray-800">{c.displayName}</p>
+                    <p className="text-gray-500">{c.primaryContact?.phone || c.customerCode}</p>
+                </button>
+            ))}
+        </div>
+    );
+}
 
 export default function CreditInvoicesPage() {
     const navigate = useNavigate();
@@ -139,18 +158,49 @@ export default function CreditInvoicesPage() {
         );
     }, [allCreditInvoices]);
 
-    const customerSuggestions = useMemo(() => {
+    const selectedCustomer = customers.find((c) => c._id === customerId);
+
+    const phoneSuggestions = useMemo(() => {
+        const key = phoneKey(customerPhoneInput);
+        if (key.length < 3 || customerId) return [];
+        return customers.filter((c) => phoneKey(c.primaryContact?.phone).includes(key)).slice(0, 6);
+    }, [customerPhoneInput, customers, customerId]);
+
+    const nameSuggestions = useMemo(() => {
         if (!customerNameInput.trim() || customerId) return [];
         const q = customerNameInput.toLowerCase();
         return customers
-            .filter(
-                (c) =>
-                    c.displayName?.toLowerCase().includes(q) ||
-                    c.primaryContact?.phone?.includes(q) ||
-                    c.customerCode?.toLowerCase().includes(q)
-            )
+            .filter((c) => c.displayName?.toLowerCase().includes(q) || c.customerCode?.toLowerCase().includes(q))
             .slice(0, 6);
     }, [customerNameInput, customers, customerId]);
+
+    const selectCustomer = (c) => {
+        setCustomerId(c._id);
+        setCustomerNameInput(c.displayName);
+        // Keep a number typed for a customer who has none saved
+        setCustomerPhoneInput((typed) => c.primaryContact?.phone || typed);
+    };
+
+    const clearCustomer = () => {
+        setCustomerId('');
+        setCustomerNameInput('');
+        setCustomerPhoneInput('');
+    };
+
+    const handlePhoneChange = (value) => {
+        setCustomerPhoneInput(value);
+        // A different number means a different customer
+        if (selectedCustomer?.primaryContact?.phone) {
+            setCustomerId('');
+            setCustomerNameInput('');
+        } else if (customerId) {
+            return;
+        }
+        if (isCompletePhone(value)) {
+            const matches = customers.filter((c) => customerHasPhone(c, value));
+            if (matches.length === 1) selectCustomer(matches[0]);
+        }
+    };
 
     const draftTotals = useMemo(() => {
         const sub = items.reduce((s, it) => {
@@ -176,15 +226,18 @@ export default function CreditInvoicesPage() {
             if (!finalCustomerId) {
                 const name = customerNameInput.trim();
                 const phone = customerPhoneInput.trim();
-                if (!name && !phone) throw new Error('Enter a customer name or phone number');
+                if (!isCompletePhone(phone)) throw new Error(phone ? PHONE_ERROR : 'Enter the customer phone number');
 
-                const matched = phone
-                    ? customers.find(
-                          (c) =>
-                              c.primaryContact?.phone &&
-                              c.primaryContact.phone.replace(/[\s\-()]/g, '') === phone.replace(/[\s\-()]/g, '')
-                      )
-                    : null;
+                // Ask the server too: the list on this page holds only the latest customers
+                const found = await customersApi.list({ status: 'active', search: phoneKey(phone), limit: 20 });
+                const matches = [...new Map([...customers, ...(found.data || [])].map((c) => [c._id, c])).values()]
+                    .filter((c) => customerHasPhone(c, phone));
+                const matched = matches.length > 1
+                    ? matches.find((c) => c.displayName?.toLowerCase() === name.toLowerCase())
+                    : matches[0];
+                if (matches.length > 1 && !matched) {
+                    throw new Error('More than one customer has this number. Please choose one from the list.');
+                }
 
                 if (matched) {
                     finalCustomerId = matched._id;
@@ -192,7 +245,7 @@ export default function CreditInvoicesPage() {
                     const autoName = name || `Customer (${phone})`;
                     const createdCust = await customersApi.create({
                         displayName: autoName,
-                        primaryContact: { name: autoName, phone: phone || undefined },
+                        primaryContact: { name: autoName, phone },
                         customerType: 'individual',
                         paymentTerms: { type: 'credit', creditDays: +creditDays || 30 },
                         creditLimit: 1000000,
@@ -555,63 +608,52 @@ export default function CreditInvoicesPage() {
                     {/* Customer Type-to-Add */}
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
                         <p className="text-xs font-bold uppercase tracking-wider text-gray-600 flex items-center gap-1.5">
-                            <UserPlus size={14} className="text-indigo-600" /> Customer (Type to Auto-Add or Select Existing)
+                            <UserPlus size={14} className="text-indigo-600" /> Customer (New Numbers Are Saved Automatically)
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div className="relative sm:col-span-1">
-                                <label className="block text-xs font-medium text-gray-700 mb-1">Customer Name *</label>
+                            <div className="relative">
+                                <label htmlFor="credit-customer-phone" className="block text-xs font-medium text-gray-700 mb-1">Phone Number *</label>
                                 <input
+                                    id="credit-customer-phone"
+                                    type="tel"
+                                    autoFocus
+                                    autoComplete="off"
+                                    placeholder="07X XXX XXXX"
+                                    value={customerPhoneInput}
+                                    onChange={(e) => handlePhoneChange(toPhoneInput(e.target.value))}
+                                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                                {phoneSuggestions.length > 0 && (
+                                    <CustomerSuggestions customers={phoneSuggestions} onSelect={selectCustomer} />
+                                )}
+                            </div>
+                            <div className="relative">
+                                <label htmlFor="credit-customer-name" className="block text-xs font-medium text-gray-700 mb-1">Customer Name (Optional)</label>
+                                <input
+                                    id="credit-customer-name"
                                     type="text"
+                                    autoComplete="off"
                                     placeholder="Type customer name..."
-                                    value={customerId ? customers.find((c) => c._id === customerId)?.displayName || customerNameInput : customerNameInput}
+                                    value={customerNameInput}
                                     onChange={(e) => {
                                         setCustomerNameInput(e.target.value);
                                         setCustomerId('');
                                     }}
-                                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                                    className="w-full pl-3 pr-8 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
                                 />
                                 {(customerId || customerNameInput) && (
                                     <button
                                         type="button"
-                                        onClick={() => {
-                                            setCustomerId('');
-                                            setCustomerNameInput('');
-                                            setCustomerPhoneInput('');
-                                        }}
+                                        onClick={clearCustomer}
+                                        aria-label="Clear customer"
                                         className="absolute right-2 top-[30px] text-gray-400 hover:text-gray-600"
                                     >
                                         <X size={14} />
                                     </button>
                                 )}
-                                {customerSuggestions.length > 0 && (
-                                    <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white border rounded-xl shadow-xl overflow-hidden">
-                                        {customerSuggestions.map((c) => (
-                                            <button
-                                                key={c._id}
-                                                type="button"
-                                                onClick={() => {
-                                                    setCustomerId(c._id);
-                                                    setCustomerNameInput(c.displayName);
-                                                    setCustomerPhoneInput(c.primaryContact?.phone || '');
-                                                }}
-                                                className="w-full text-left px-3 py-2 text-xs hover:bg-indigo-50 border-b last:border-0"
-                                            >
-                                                <p className="font-bold text-gray-800">{c.displayName}</p>
-                                                <p className="text-gray-500">{c.primaryContact?.phone || c.customerCode}</p>
-                                            </button>
-                                        ))}
-                                    </div>
+                                {phoneSuggestions.length === 0 && nameSuggestions.length > 0 && (
+                                    <CustomerSuggestions customers={nameSuggestions} onSelect={selectCustomer} />
                                 )}
-                            </div>
-                            <div>
-                                <label className="block text-xs font-medium text-gray-700 mb-1">Phone Number</label>
-                                <input
-                                    type="tel"
-                                    placeholder="07X XXX XXXX"
-                                    value={customerPhoneInput}
-                                    onChange={(e) => setCustomerPhoneInput(e.target.value)}
-                                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
                             </div>
                             <div>
                                 <label className="block text-xs font-medium text-gray-700 mb-1">Credit Days</label>

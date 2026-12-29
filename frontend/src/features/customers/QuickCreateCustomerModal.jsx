@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
 import { useCreateCustomer, useUpdateCustomer } from './useCustomers';
+import { isCompletePhone, PHONE_ERROR, toPhoneInput } from '../../utils/phone';
 
 /**
  * Lightweight modal to quickly create/edit a customer with minimum required fields.
@@ -54,6 +55,11 @@ export default function QuickCreateCustomerModal({ isOpen, onClose, onCreated, o
     const submit = async () => {
         if (!form.displayName) { toast.error('Customer name required'); return; }
         if (!form.phone && !form.email) { toast.error('Phone or email required'); return; }
+        // Numbers saved before this rule are left alone unless they are changed
+        if (form.phone && form.phone !== initialData?.primaryContact?.phone && !isCompletePhone(form.phone)) {
+            toast.error(PHONE_ERROR);
+            return;
+        }
 
         try {
             const payload = {
@@ -112,7 +118,7 @@ export default function QuickCreateCustomerModal({ isOpen, onClose, onCreated, o
                         required
                         placeholder="07X XXX XXXX"
                         value={form.phone}
-                        onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                        onChange={(e) => setForm((f) => ({ ...f, phone: toPhoneInput(e.target.value) }))}
                     />
                     <Input
                         label="Customer Name"

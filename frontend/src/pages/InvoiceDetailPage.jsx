@@ -18,6 +18,7 @@ import ThermalReceipt from '../components/print/ThermalReceipt';
 import { useQuery } from '@tanstack/react-query';
 import { paymentsApi } from '../features/payments/paymentsApi';
 import { getBluetoothPrintUrl } from '../utils/printHelpers';
+import { choosePaperAndPrint } from '../utils/printElement';
 
 const paymentStatusVariant = {
     unpaid: 'warning', partially_paid: 'info', paid: 'success',
@@ -30,7 +31,6 @@ export default function InvoiceDetailPage() {
     const { user } = useAuthStore();
     const [action, setAction] = useState(null);
     const [reason, setReason] = useState('');
-    const [printFormat, setPrintFormat] = useState('a4');
 
     const { data, isLoading } = useInvoice(id);
     const changeStatus = useChangeInvoiceStatus();
@@ -47,7 +47,8 @@ export default function InvoiceDetailPage() {
         enabled: !!inv?._id,
     });
 
-    const printRef = useRef();
+    const invoiceRef = useRef();
+    const receiptRef = useRef();
 
     const fmt = (n) => new Intl.NumberFormat('en-LK', { style: 'currency', currency: 'LKR', minimumFractionDigits: 2 }).format(n || 0);
     const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-LK') : '—';
@@ -83,26 +84,10 @@ export default function InvoiceDetailPage() {
 
     const payments = paymentsData?.data || [];
 
-    const handlePrint = (format) => {
-        setPrintFormat(format);
-        // Small delay to let React render the correct component before printing
-        setTimeout(() => {
-            window.print();
-        }, 100);
-    };
-
-    // Hard-code your company info for now (we'll move to settings later)
-    const companyInfo = {
-        name: 'JSS Studio',
-        address: 'Your Street, City',
-        taxNumber: 'TAX-12345',
-        phone: '+94 11 XXX XXXX',
-        email: 'jssstudio@gmail.com',
-    };
-
     return (
         <div>
             <PageHeader
+                stackActions
                 title={<span className="flex items-center gap-3">
                     Invoice {inv.invoiceNumber}
                     <Badge variant={paymentStatusVariant[inv.paymentStatus]}>{inv.paymentStatus.replace('_', ' ')}</Badge>
@@ -114,7 +99,10 @@ export default function InvoiceDetailPage() {
                         <Button variant="outline" onClick={() => navigate('/invoices')}>
                             <ArrowLeft size={16} className="mr-1.5" /> Back
                         </Button>
-                        <Button variant="outline" onClick={() => handlePrint('thermal')} className="text-gray-700">
+                        <Button variant="outline" onClick={() => choosePaperAndPrint(invoiceRef.current, { title: 'Print invoice' })} className="text-gray-700">
+                            <Printer size={16} className="mr-1.5" /> Print / PDF
+                        </Button>
+                        <Button variant="outline" onClick={() => choosePaperAndPrint(receiptRef.current, { kind: 'receipt', title: 'Print receipt' })} className="text-gray-700">
                             <Receipt size={16} className="mr-1.5" /> POS Receipt
                         </Button>
                         <Button variant="outline" onClick={() => window.location.href = getBluetoothPrintUrl(inv._id)} className="text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800">
@@ -342,22 +330,10 @@ export default function InvoiceDetailPage() {
                 loading={changeStatus.isPending}
             />
 
-            <div className="hidden print:block">
-                {printFormat === 'a4' ? (
-                    <PrintableInvoice
-                        ref={printRef}
-                        companyInfo={companyInfo}
-                        invoice={inv}
-                        payments={payments}
-                    />
-                ) : (
-                    <ThermalReceipt
-                        ref={printRef}
-                        companyInfo={companyInfo}
-                        invoice={inv}
-                        payments={payments}
-                    />
-                )}
+            {/* Never shown: copied by printElement when printing */}
+            <div className="hidden">
+                <PrintableInvoice ref={invoiceRef} invoice={inv} payments={payments} />
+                <ThermalReceipt ref={receiptRef} invoice={inv} payments={payments} />
             </div>
 
             <AdminVerificationModal

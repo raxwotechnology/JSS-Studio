@@ -25,6 +25,7 @@ export default function ReportExportButtons({
         address: s.address || '',
         phone: s.phone || '',
         email: s.email || 'jssstudio@gmail.com',
+        logo: s.logoUrl,
     };
 
     const hasRows = sections.some((sec) => (sec.rows || []).length > 0);
@@ -63,7 +64,7 @@ export default function ReportExportButtons({
         }
         setExportingType('pdf');
         try {
-            await exportReportToPdf({
+            const saved = await exportReportToPdf({
                 title,
                 subtitle,
                 filename,
@@ -72,7 +73,7 @@ export default function ReportExportButtons({
                 sections,
                 orientation,
             });
-            toast.success('PDF report downloaded');
+            if (saved) toast.success('PDF report downloaded');
         } catch (err) {
             toast.error(err?.message || 'Failed to export PDF report');
         } finally {
