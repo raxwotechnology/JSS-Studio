@@ -1,8 +1,10 @@
+import { useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Printer, CheckCircle2, AlertCircle } from 'lucide-react';
 import { invoicesApi } from '../features/invoices/invoicesApi';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { choosePaperAndPrint } from '../utils/printElement';
 import defaultLogo from '../images/logo.jpg';
 
 const fmt = (n) =>
@@ -24,6 +26,7 @@ const fmtDate = (d) =>
 
 export default function PublicBillPage() {
     const { id } = useParams();
+    const receiptRef = useRef();
 
     const { data: invoiceRes, isLoading, isError } = useQuery({
         queryKey: ['public-bill', id],
@@ -76,24 +79,6 @@ export default function PublicBillPage() {
 
     return (
         <div className="min-h-screen bg-slate-100 py-6 px-3 sm:py-10">
-            <style>{`
-                @media print {
-                    @page { size: 80mm auto; margin: 4mm; }
-                    body { margin: 0; padding: 0; background: white !important; }
-                    .no-print { display: none !important; }
-                    .public-bill-shell { background: white !important; padding: 0 !important; min-height: auto !important; }
-                    .receipt-card {
-                        width: 80mm !important;
-                        max-width: 80mm !important;
-                        margin: 0 !important;
-                        padding: 8px !important;
-                        box-shadow: none !important;
-                        border: none !important;
-                        border-radius: 0 !important;
-                    }
-                }
-            `}</style>
-
             {/* Top Action Bar for Mobile/Desktop Viewers */}
             <div className="no-print max-w-md mx-auto mb-4 flex items-center justify-between bg-white px-4 py-3 rounded-2xl shadow-sm border border-gray-200">
                 <div className="flex items-center gap-2">
@@ -105,7 +90,7 @@ export default function PublicBillPage() {
                 </div>
                 <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() => choosePaperAndPrint(receiptRef.current, { kind: 'receipt', title: 'Print receipt' })}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-semibold rounded-xl shadow-sm transition"
                 >
                     <Printer size={14} /> Print / Save PDF
@@ -114,7 +99,8 @@ export default function PublicBillPage() {
 
             {/* Digital Thermal Receipt Card */}
             <div
-                className="receipt-card max-w-md mx-auto bg-white rounded-2xl shadow-xl border border-gray-200 p-5 sm:p-6 text-black"
+                ref={receiptRef}
+                className="max-w-md mx-auto bg-white rounded-2xl shadow-xl border border-gray-200 p-5 sm:p-6 text-black"
                 style={{ fontFamily: "'Courier New', monospace", fontSize: '13px' }}
             >
                 {/* Company Header */}

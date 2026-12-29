@@ -24,8 +24,8 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
     const s = settingsRes?.data || {};
     const companyInfo = propCompanyInfo?.name ? propCompanyInfo : {
         name: s.companyName || 'JSS Studio',
-        address: s.address || 'YOUR STREET, CITY',
-        phone: s.phone || '+94 11 XXX XXXX',
+        address: s.address || '',
+        phone: s.phone || '',
         taxNumber: s.taxRegistrationNumber,
         email: s.email || 'jssstudio@gmail.com',
         website: s.website,
@@ -46,10 +46,7 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
     const balanceDue = invoice.grandTotal - totalPaid;
 
     return (
-        <div ref={ref} className="print-container bg-white text-black p-10 max-w-[800px] mx-auto">
-            <style type="text/css" media="print">
-                {`@page { size: A4 portrait; margin: 0; }`}
-            </style>
+        <div ref={ref} className="bg-white text-black p-10 max-w-[800px] mx-auto">
             {/* Header */}
             <div className="flex justify-between items-start mb-8 pb-4 border-b-2 border-gray-800">
                 <div>
@@ -60,8 +57,7 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
                     {companyInfo?.address && <p className="text-sm">{companyInfo.address}</p>}
                     {companyInfo?.taxNumber && <p className="text-sm">Tax No: {companyInfo.taxNumber}</p>}
                     <p className="text-sm">
-                        {companyInfo?.phone && `Tel: ${companyInfo.phone}`}
-                        {companyInfo?.email && ` · ${companyInfo.email}`}
+                        {[companyInfo?.phone && `Tel: ${companyInfo.phone}`, companyInfo?.email].filter(Boolean).join(' · ')}
                     </p>
                 </div>
                 <div className="text-right">
@@ -151,7 +147,7 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
             </table>
 
             {/* Totals */}
-            <div className="flex justify-end mb-6">
+            <div className="flex justify-end mb-6 print-keep">
                 <table className="text-sm w-72">
                     <tbody>
                         <tr>

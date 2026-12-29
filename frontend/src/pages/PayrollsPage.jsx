@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -27,6 +27,7 @@ import {
 import { payrollApi } from '../features/hr/hrApi';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { exportReportToPdf } from '../utils/reportExport';
+import { choosePaperAndPrint } from '../utils/printElement';
 
 const months = [
     { value: 1, label: 'January' }, { value: 2, label: 'February' }, { value: 3, label: 'March' },
@@ -178,6 +179,7 @@ export default function PayrollsPage() {
         } catch { }
     };
 
+    const previewSlipRef = useRef();
     const matchingSavedSlip = useMemo(() => {
         if (!history?.payslips || !previewData) return null;
         return history.payslips.find(
@@ -201,6 +203,7 @@ export default function PayrollsPage() {
                 address: s.address || '',
                 phone: s.phone || '',
                 email: s.email || '',
+                logo: s.logoUrl,
             },
             summary: [
                 { label: 'Basic Salary', value: fmt(calc.basicSalary) },
@@ -1074,7 +1077,7 @@ export default function PayrollsPage() {
                     const emp = history.employee;
                     return (
                         <div>
-                            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+                            <div ref={previewSlipRef} className="p-6 space-y-5 max-h-[75vh] print:max-h-none overflow-y-auto print:overflow-visible">
                                 {/* Top banner */}
                                 <div className="rounded-xl bg-[#0F2744] text-white p-4 flex flex-wrap items-center justify-between gap-3 border-b-4 border-[#EA6A12]">
                                     <div>
@@ -1092,7 +1095,7 @@ export default function PayrollsPage() {
                                 </div>
 
                                 {/* Optional OT rate recalculation */}
-                                <div className="flex flex-wrap items-end justify-between gap-3 bg-gray-50 border rounded-lg p-3">
+                                <div className="no-print flex flex-wrap items-end justify-between gap-3 bg-gray-50 border rounded-lg p-3">
                                     <div className="flex items-end gap-2">
                                         <div className="w-48">
                                             <Input
@@ -1130,7 +1133,7 @@ export default function PayrollsPage() {
                                 </div>
 
                                 {/* Attendance strip */}
-                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
+                                <div className="grid grid-cols-2 sm:grid-cols-5 print:grid-cols-5 gap-3 text-center">
                                     {[
                                         { label: 'Working Days', value: calc.workingDays },
                                         { label: 'Present', value: calc.daysPresent },
@@ -1146,7 +1149,7 @@ export default function PayrollsPage() {
                                 </div>
 
                                 {/* Earnings & Deductions */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-5">
                                     <div className="border rounded-lg overflow-hidden">
                                         <div className="px-4 py-2 bg-green-50 border-b border-green-200 text-xs font-semibold text-green-800 uppercase">Earnings</div>
                                         <table className="w-full text-sm">
@@ -1188,7 +1191,7 @@ export default function PayrollsPage() {
                                 </div>
 
                                 {/* EPF / ETF Statutory Breakdown */}
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3">
                                     <div className="border rounded-lg p-3 bg-blue-50 text-blue-700 border-blue-200">
                                         <p className="text-xs font-medium flex items-center gap-1"><ShieldCheck size={13} /> EPF Employee (8%)</p>
                                         <p className="text-base font-bold tabular-nums mt-0.5">{fmt(calc.epfEmployeeContribution)}</p>
@@ -1207,7 +1210,7 @@ export default function PayrollsPage() {
                                 </div>
 
                                 {/* Net Pay Banner */}
-                                <div className="border-2 border-primary-600 rounded-lg p-4 bg-primary-50/40 flex flex-wrap items-center justify-between gap-2">
+                                <div className="print-keep border-2 border-primary-600 rounded-lg p-4 bg-primary-50/40 flex flex-wrap items-center justify-between gap-2">
                                     <div>
                                         <p className="text-xs font-semibold text-gray-600 uppercase">Net Take-Home Pay</p>
                                         <p className="text-xs text-gray-500">Gross ({fmt(calc.grossEarnings)}) − Deductions ({fmt(calc.totalDeductions)})</p>
@@ -1218,7 +1221,7 @@ export default function PayrollsPage() {
 
                             <div className="flex flex-wrap justify-end gap-2 px-6 py-4 border-t bg-gray-50">
                                 <Button variant="outline" onClick={() => setIsPreviewOpen(false)}>Close</Button>
-                                <Button variant="outline" onClick={() => window.print()}>
+                                <Button variant="outline" onClick={() => choosePaperAndPrint(previewSlipRef.current, { title: 'Print payslip' })}>
                                     <Printer size={15} className="mr-1.5" /> Print
                                 </Button>
                                 <Button variant="danger" onClick={handleDownloadPreviewPdf}>

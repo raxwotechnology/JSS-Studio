@@ -23,8 +23,8 @@ const ThermalReceipt = forwardRef(({ invoice, payments = [], companyInfo: propCo
     const s = settingsRes?.data || {};
     const companyInfo = propCompanyInfo?.name ? propCompanyInfo : {
         name: s.companyName || 'JSS Studio',
-        address: s.address || 'YOUR STREET, CITY',
-        phone: s.phone || '+94 11 XXX XXXX',
+        address: s.address || '',
+        phone: s.phone || '',
         taxNumber: s.taxRegistrationNumber,
         email: s.email || 'jssstudio@gmail.com',
         website: s.website,
@@ -45,14 +45,7 @@ const ThermalReceipt = forwardRef(({ invoice, payments = [], companyInfo: propCo
     const actualTotalDiscount = (invoice.totalDiscount || 0) + (invoice.orderDiscount?.amount || 0);
 
     return (
-        <div ref={ref} className="print-thermal-container bg-white text-black p-4 mx-auto" style={{ width: '80mm', maxWidth: '100%', fontFamily: "'Poppins', system-ui, sans-serif" }}>
-            <style type="text/css" media="print">
-                {`
-                    @page { size: 80mm auto; margin: 0; }
-                    html, body { margin: 0; padding: 0; -webkit-print-color-adjust: exact; color-adjust: exact; width: 80mm; height: auto; }
-                    .print-thermal-container { page-break-after: avoid; display: inline-block; width: 80mm; }
-                `}
-            </style>
+        <div ref={ref} className="bg-white text-black p-4 mx-auto" style={{ width: '80mm', maxWidth: '100%', fontFamily: "'Poppins', system-ui, sans-serif" }}>
             
             {/* Header section with professional styling */}
             <div className="text-center mb-4">
@@ -84,7 +77,7 @@ const ThermalReceipt = forwardRef(({ invoice, payments = [], companyInfo: propCo
                 {customer.name && (
                     <div className="flex justify-between mt-1">
                         <span className="text-gray-600 uppercase">Customer</span> 
-                        <span className="truncate max-w-[120px] text-right font-semibold">{customer.name}</span>
+                        <span className="max-w-[70%] text-right font-semibold">{customer.name}</span>
                     </div>
                 )}
                 {customer.phone && (

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Printer, FileText, History } from 'lucide-react';
 
@@ -7,6 +8,7 @@ import Button from '../components/ui/Button';
 import { usePayslip } from '../features/hr/useHr';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { exportReportToPdf } from '../utils/reportExport';
+import { choosePaperAndPrint } from '../utils/printElement';
 
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
@@ -14,6 +16,7 @@ const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
 export default function PayslipDetailPage() {
     const { payrollId, employeeId } = useParams();
     const navigate = useNavigate();
+    const slipRef = useRef();
     const { data } = usePayslip(payrollId, employeeId);
     const { data: settingsRes } = useCompanySettings();
 
@@ -35,6 +38,7 @@ export default function PayslipDetailPage() {
                 address: s.address || '',
                 phone: s.phone || '',
                 email: s.email || '',
+                logo: s.logoUrl,
             },
             summary: [
                 { label: 'Basic Salary', value: fmt(ps.basicSalary) },
@@ -76,7 +80,7 @@ export default function PayslipDetailPage() {
                         <Button variant="outline" onClick={() => navigate(`/payroll?employeeId=${employeeId}`)}>
                             <History size={16} className="mr-1.5" /> Full History
                         </Button>
-                        <Button variant="outline" onClick={() => window.print()}>
+                        <Button variant="outline" onClick={() => choosePaperAndPrint(slipRef.current, { title: 'Print payslip' })}>
                             <Printer size={16} className="mr-1.5" /> Print
                         </Button>
                         <Button variant="danger" onClick={handleDownloadPdf}>
@@ -86,19 +90,20 @@ export default function PayslipDetailPage() {
                 } />
 
             <Card className="p-4 sm:p-8 max-w-3xl">
-                <div className="border-b pb-4 mb-4 flex flex-col sm:flex-row justify-between gap-4">
+                <div ref={slipRef}>
+                <div className="border-b pb-4 mb-4 flex flex-col sm:flex-row print:flex-row justify-between gap-4">
                     <div>
                         <h2 className="text-xl font-bold">PAYSLIP</h2>
                         <p className="text-sm text-gray-600">{monthNames[payroll.periodMonth - 1]} {payroll.periodYear}</p>
                         <p className="text-xs text-gray-500 font-mono">{payroll.payrollNumber}</p>
                     </div>
-                    <div className="text-left sm:text-right text-sm">
+                    <div className="text-left sm:text-right print:text-right text-sm">
                         <p className="text-gray-500">Period</p>
                         <p>{new Date(payroll.periodStartDate).toLocaleDateString('en-LK')} — {new Date(payroll.periodEndDate).toLocaleDateString('en-LK')}</p>
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6 text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6 mb-6 text-sm">
                     <div>
                         <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Employee</p>
                         <p className="font-medium text-base">{employee.firstName} {employee.lastName}</p>
@@ -115,7 +120,7 @@ export default function PayslipDetailPage() {
 
                 <div className="mb-6">
                     <p className="text-xs font-semibold text-gray-500 uppercase mb-2">Attendance</p>
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 print:grid-cols-5 gap-4 text-sm">
                         <div><p className="text-gray-500 text-xs">Working Days</p><p className="font-semibold">{ps.workingDays}</p></div>
                         <div><p className="text-gray-500 text-xs">Present</p><p className="font-semibold">{ps.daysPresent}</p></div>
                         <div><p className="text-gray-500 text-xs">Absent</p><p className="font-semibold">{ps.daysAbsent}</p></div>
@@ -124,7 +129,7 @@ export default function PayslipDetailPage() {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-6">
                     <div>
                         <p className="text-xs font-semibold text-gray-500 uppercase mb-2">Earnings</p>
                         <table className="w-full text-sm">
@@ -161,12 +166,12 @@ export default function PayslipDetailPage() {
                     </div>
                 </div>
 
-                <div className="mt-6 pt-4 border-t-2 border-gray-900 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div className="mt-6 pt-4 border-t-2 border-gray-900 print-keep flex flex-col sm:flex-row print:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
                         <p className="text-xs text-gray-500">NET PAY</p>
                         <p className="text-2xl font-bold text-primary-600">{fmt(ps.netPay)}</p>
                     </div>
-                    <div className="text-left sm:text-right text-xs text-gray-500">
+                    <div className="text-left sm:text-right print:text-right text-xs text-gray-500">
                         <p>EPF Employer (12%): {fmt(ps.epfEmployerContribution)}</p>
                         <p>ETF (3%): {fmt(ps.etfContribution)}</p>
                         <p className="mt-1 italic">Employer contributions (not deducted from salary)</p>
@@ -176,6 +181,7 @@ export default function PayslipDetailPage() {
                 <p className="text-xs text-gray-500 mt-6 text-center">
                     This is a computer-generated payslip and does not require a signature.
                 </p>
+                </div>
             </Card>
         </div>
     );

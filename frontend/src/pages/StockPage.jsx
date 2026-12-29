@@ -185,6 +185,7 @@ export default function StockPage() {
                 address: s.address || '',
                 phone: s.phone || '',
                 email: s.email || 'jssstudio@gmail.com',
+                logo: s.logoUrl,
             };
 
             const statusLabels = {
@@ -246,7 +247,7 @@ export default function StockPage() {
                 });
                 toast.success('Excel report downloaded');
             } else {
-                await exportReportToPdf({
+                const saved = await exportReportToPdf({
                     title: 'Stock Overview Report',
                     subtitle,
                     filename: 'stock-overview-report',
@@ -255,7 +256,7 @@ export default function StockPage() {
                     sections: [{ title: 'Current Stock Levels', headers, rows }],
                     orientation: 'landscape',
                 });
-                toast.success('PDF report downloaded');
+                if (saved) toast.success('PDF report downloaded');
             }
         } catch (err) {
             toast.error(err.response?.data?.message || 'Failed to export report');

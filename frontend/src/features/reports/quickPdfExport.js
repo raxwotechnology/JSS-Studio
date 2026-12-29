@@ -26,7 +26,14 @@ export async function downloadQuickReportExcel(reportKey, options) {
     return downloadQuickReport(reportKey, 'excel', options);
 }
 
-async function downloadQuickReport(reportKey, format, { startDate, endDate, company = {} }) {
+const LANDSCAPE_REPORTS = [
+    'sales-by-product', 'sales-by-customer', 'stock-valuation', 'stock-movement', 'production', 'hr',
+];
+
+export const quickReportOrientation = (reportKey) =>
+    (LANDSCAPE_REPORTS.includes(reportKey) ? 'landscape' : 'portrait');
+
+async function downloadQuickReport(reportKey, format, { startDate, endDate, company = {}, page }) {
     const runExport = async (payload) => {
         if (format === 'excel') {
             return exportReportToExcel({
@@ -42,7 +49,7 @@ async function downloadQuickReport(reportKey, format, { startDate, endDate, comp
                 })),
             });
         }
-        return exportReportToPdf({ ...payload, company });
+        return exportReportToPdf({ ...payload, company, page });
     };
     const year = new Date(endDate || Date.now()).getFullYear();
     const periodLabel = `Period: ${startDate} to ${endDate}`;
@@ -93,7 +100,6 @@ async function downloadQuickReport(reportKey, format, { startDate, endDate, comp
                 subtitle: periodLabel,
                 filename: `sales-by-product-${startDate}-to-${endDate}`,
                 company,
-                orientation: 'landscape',
                 summary: [
                     { label: 'Products Sold', value: products.length },
                     { label: 'Total Qty Sold', value: fmtNum(totalQty) },
@@ -130,7 +136,6 @@ async function downloadQuickReport(reportKey, format, { startDate, endDate, comp
                 subtitle: periodLabel,
                 filename: `sales-by-customer-${startDate}-to-${endDate}`,
                 company,
-                orientation: 'landscape',
                 summary: [
                     { label: 'Customers', value: customers.length },
                     { label: 'Total Ordered', value: fmt(totalOrdered) },
@@ -165,7 +170,6 @@ async function downloadQuickReport(reportKey, format, { startDate, endDate, comp
                 subtitle: 'All Warehouses',
                 filename: 'stock-valuation',
                 company,
-                orientation: 'landscape',
                 summary: [
                     { label: 'Total Stock Value', value: fmt(report.summary?.totalValue) },
                     { label: 'Total Units', value: fmtNum(report.summary?.totalUnits) },
@@ -267,7 +271,6 @@ async function downloadQuickReport(reportKey, format, { startDate, endDate, comp
                 subtitle: periodLabel,
                 filename: `stock-movements-${startDate}-to-${endDate}`,
                 company,
-                orientation: 'landscape',
                 summary: [{ label: 'Total Movements', value: movements.length }],
                 sections: [{
                     title: 'Stock Movements',
@@ -304,7 +307,6 @@ async function downloadQuickReport(reportKey, format, { startDate, endDate, comp
                 subtitle: periodLabel,
                 filename: `production-report-${startDate}-to-${endDate}`,
                 company,
-                orientation: 'landscape',
                 summary: s ? [
                     { label: 'Production Orders', value: s.totalOrders || 0 },
                     { label: 'Units Produced', value: s.totalProducedQty || 0 },
@@ -409,7 +411,6 @@ async function downloadQuickReport(reportKey, format, { startDate, endDate, comp
                 subtitle: `Attendance: ${startDate} to ${endDate} | Year: ${year}`,
                 filename: `hr-report-${year}`,
                 company,
-                orientation: 'landscape',
                 summary: head ? [
                     { label: 'Total Employees', value: head.total || 0 },
                     { label: 'Departments', value: head.byDepartment?.length || 0 },

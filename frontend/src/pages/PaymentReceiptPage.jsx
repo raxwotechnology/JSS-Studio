@@ -1,9 +1,11 @@
+import { useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Printer, CheckCircle2, FileText } from 'lucide-react';
 import { paymentsApi } from '../features/payments/paymentsApi';
 import { useCompanySettings } from '../features/settings/useSettings';
 import Button from '../components/ui/Button';
+import { choosePaperAndPrint } from '../utils/printElement';
 import defaultLogo from '../images/logo.jpg';
 
 const fmt = (n) =>
@@ -25,6 +27,7 @@ const fmtDate = (d) =>
 export default function PaymentReceiptPage() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const sheetRef = useRef();
 
     const { data, isLoading } = useQuery({
         queryKey: ['payment', id],
@@ -58,21 +61,6 @@ export default function PaymentReceiptPage() {
 
     return (
         <div className="min-h-screen bg-slate-100 py-8 px-4">
-            <style>{`
-                @media print {
-                    @page { size: A4; margin: 12mm; }
-                    body { background: white !important; margin: 0; padding: 0; }
-                    .no-print { display: none !important; }
-                    .receipt-sheet {
-                        box-shadow: none !important;
-                        border: none !important;
-                        margin: 0 !important;
-                        max-width: 100% !important;
-                        padding: 0 !important;
-                    }
-                }
-            `}</style>
-
             {/* Screen Action Bar */}
             <div className="no-print max-w-3xl mx-auto mb-5 flex flex-wrap items-center justify-between gap-3 bg-white px-5 py-3.5 rounded-2xl shadow-sm border border-gray-200">
                 <div className="flex items-center gap-2">
@@ -83,19 +71,19 @@ export default function PaymentReceiptPage() {
                         <FileText size={15} className="mr-1.5" /> Credit Invoices
                     </Button>
                 </div>
-                <Button variant="primary" size="sm" onClick={() => window.print()}>
+                <Button variant="primary" size="sm" onClick={() => choosePaperAndPrint(sheetRef.current, { title: 'Print payment receipt' })}>
                     <Printer size={15} className="mr-1.5" /> Print / Save PDF Receipt
                 </Button>
             </div>
 
             {/* Official A4 Payment Receipt */}
-            <div className="receipt-sheet max-w-3xl mx-auto bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+            <div ref={sheetRef} className="max-w-3xl mx-auto bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
                 {/* Top Accent Strip */}
                 <div className="h-2 bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-500" />
 
-                <div className="p-8 sm:p-10 space-y-8">
+                <div className="p-8 sm:p-10 print:p-6 space-y-8">
                     {/* Header */}
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 border-b border-gray-200 pb-6">
+                    <div className="flex flex-col sm:flex-row print:flex-row sm:items-start justify-between gap-6 border-b border-gray-200 pb-6">
                         <div className="flex items-start gap-4">
                             {company.logo && (
                                 <img
@@ -117,7 +105,7 @@ export default function PaymentReceiptPage() {
                             </div>
                         </div>
 
-                        <div className="sm:text-right">
+                        <div className="sm:text-right print:text-right">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 <CheckCircle2 size={13} /> Official Payment Receipt
                             </span>
@@ -127,7 +115,7 @@ export default function PaymentReceiptPage() {
                     </div>
 
                     {/* Party & Payment Info */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6">
                         <div className="bg-slate-50 rounded-xl p-4 border border-slate-200/80">
                             <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
                                 {p.direction === 'received' ? 'Received From' : 'Paid To'}
@@ -218,7 +206,7 @@ export default function PaymentReceiptPage() {
                     </div>
 
                     {/* Total Highlight Box */}
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-indigo-50 border border-indigo-200 rounded-xl p-5">
+                    <div className="print-keep flex flex-col sm:flex-row print:flex-row items-stretch sm:items-center justify-between gap-4 bg-indigo-50 border border-indigo-200 rounded-xl p-5">
                         <div>
                             <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
                                 Total Amount Received
@@ -229,7 +217,7 @@ export default function PaymentReceiptPage() {
                     </div>
 
                     {/* Signatures & Footer */}
-                    <div className="grid grid-cols-2 gap-10 pt-8">
+                    <div className="print-keep grid grid-cols-2 gap-10 pt-8">
                         <div className="border-t border-gray-300 pt-2 text-center">
                             <p className="text-xs font-semibold text-gray-600">Customer Signature</p>
                         </div>

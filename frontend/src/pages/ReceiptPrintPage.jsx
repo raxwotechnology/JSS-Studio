@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Printer, ArrowLeft, FileText, MessageSquare, Send, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { invoicesApi } from '../features/invoices/invoicesApi';
+import { isCompletePhone, PHONE_ERROR, toPhoneInput } from '../utils/phone';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { getBluetoothPrintUrl } from '../utils/printHelpers';
+import { choosePaperAndPrint, printElement } from '../utils/printElement';
+import { defaultPaper } from '../utils/paperSizes';
 import defaultLogo from '../images/logo.jpg';
 
 const fmt = (n) => new Intl.NumberFormat('en-LK', {
@@ -28,7 +31,8 @@ export default function ReceiptPrintPage() {
         queryFn: () => invoicesApi.getById(id),
         enabled: !!id,
     });
-    const { data: settingsRes } = useCompanySettings();
+    const { data: settingsRes, isLoading: settingsLoading } = useCompanySettings();
+    const receiptRef = useRef();
 
     const invoice = invoiceRes?.data;
     const s = settingsRes?.data || {};
@@ -42,22 +46,29 @@ export default function ReceiptPrintPage() {
         logo: s.logoUrl || defaultLogo,
     };
 
-    // Auto-print when invoice data is ready
+    // Auto-print when the invoice and company details are ready, on the last used receipt paper
     useEffect(() => {
-        if (!invoice) return;
+        if (!invoice || settingsLoading) return;
         if (invoice.customerSnapshot?.phone && !smsPhone) {
             setSmsPhone(invoice.customerSnapshot.phone);
         }
         const timer = setTimeout(() => {
-            window.print();
+            printElement(receiptRef.current, {
+                kind: 'receipt',
+                paper: defaultPaper('receipt', settingsRes?.data?.formatting?.paperSize),
+            });
         }, 600);
         return () => clearTimeout(timer);
-    }, [invoice]);
+    }, [invoice, settingsLoading]);
 
     const handleSendSms = async (e) => {
         e.preventDefault();
         if (!smsPhone.trim()) {
             toast.error('Please enter a mobile number');
+            return;
+        }
+        if (!isCompletePhone(smsPhone)) {
+            toast.error(PHONE_ERROR);
             return;
         }
         setIsSendingSms(true);
@@ -92,15 +103,7 @@ export default function ReceiptPrintPage() {
 
     return (
         <>
-            {/* Print CSS - hides everything except receipt */}
             <style>{`
-                @media print {
-                    @page { size: 80mm auto; margin: 4mm; }
-                    body { margin: 0; padding: 0; background: white; }
-                    .no-print { display: none !important; }
-                    .receipt-wrapper { width: 80mm; margin: 0; padding: 0; visibility: visible !important; }
-                    .receipt-wrapper * { visibility: visible !important; }
-                }
                 @media screen {
                     body { background: #f3f4f6; }
                 }
@@ -140,7 +143,7 @@ export default function ReceiptPrintPage() {
                         <Printer size={16} /> Bluetooth Print
                     </button>
                     <button
-                        onClick={() => window.print()}
+                        onClick={() => choosePaperAndPrint(receiptRef.current, { kind: 'receipt', title: 'Print receipt' })}
                         className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 active:scale-95 transition shadow"
                     >
                         <Printer size={16} /> Print Receipt
@@ -161,7 +164,7 @@ export default function ReceiptPrintPage() {
                             type="tel"
                             placeholder="07X XXX XXXX"
                             value={smsPhone}
-                            onChange={(e) => setSmsPhone(e.target.value)}
+                            onChange={(e) => setSmsPhone(toPhoneInput(e.target.value))}
                             className="flex-1 px-3 py-2 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-purple-500"
                         />
                         <button
@@ -180,7 +183,7 @@ export default function ReceiptPrintPage() {
                 {/* Screen preview wrapper */}
             </div>
 
-            <div className="receipt-wrapper print-thermal-container" style={{ width: '80mm', margin: '0 auto', fontFamily: "'Courier New', monospace", fontSize: '13px', color: '#000', background: '#fff', padding: '12px' }}>
+            <div ref={receiptRef} style={{ width: '80mm', margin: '0 auto', fontFamily: "'Courier New', monospace", fontSize: '13px', color: '#000', background: '#fff', padding: '12px' }}>
                 {/* Header */}
                 <div style={{ textAlign: 'center', marginBottom: '12px' }}>
                     {company.logo && (
@@ -344,7 +347,7 @@ export default function ReceiptPrintPage() {
 
                 {/* Simulated barcode */}
                 <div style={{ marginTop: '12px', textAlign: 'center', opacity: 0.5 }}>
-                    <svg width="150" height="35" xmlns="http://www.w3.org/2000/svg">
+                    <svg width="150" height="35" style={{ display: 'inline-block' }} xmlns="http://www.w3.org/2000/svg">
                         <path d="M10 0v35M15 0v35M22 0v35M28 0v35M32 0v35M40 0v35M45 0v35M55 0v35M60 0v35M62 0v35M70 0v35M75 0v35M82 0v35M88 0v35M92 0v35M100 0v35M105 0v35M115 0v35M120 0v35M122 0v35M130 0v35M135 0v35M142 0v35" stroke="black" strokeWidth="2" />
                         <path d="M18 0v35M35 0v35M48 0v35M65 0v35M78 0v35M95 0v35M108 0v35M125 0v35" stroke="black" strokeWidth="4" />
                     </svg>
