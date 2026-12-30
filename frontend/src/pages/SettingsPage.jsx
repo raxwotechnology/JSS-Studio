@@ -138,9 +138,9 @@ export default function SettingsPage() {
         website: '',
         taxRegistrationNumber: '',
         receiptFooterMessage: 'THANK YOU FOR YOUR BUSINESS!\nPLEASE VISIT AGAIN.',
-        logoUrl: defaultLogo,
+        logoUrl: '',
         tagline: 'HARDWARE & WHOLESALE MANAGEMENT',
-        systemSubtitle: 'Smart hardware inventory, POS, and financial management.',
+        loginTitle: '',
         letterhead: {
             headerTitle: '',
             subHeader: '',
@@ -219,9 +219,9 @@ export default function SettingsPage() {
                 website: s.website || '',
                 taxRegistrationNumber: s.taxRegistrationNumber || '',
                 receiptFooterMessage: s.receiptFooterMessage || '',
-                logoUrl: s.logoUrl || defaultLogo,
+                logoUrl: s.logoUrl || '',
                 tagline: s.tagline || 'HARDWARE & WHOLESALE MANAGEMENT',
-                systemSubtitle: s.systemSubtitle || 'Smart hardware inventory, POS, and financial management.',
+                loginTitle: s.loginTitle || '',
                 letterhead: {
                     headerTitle: s.letterhead?.headerTitle || '',
                     subHeader: s.letterhead?.subHeader || '',
@@ -525,26 +525,20 @@ export default function SettingsPage() {
                                 {/* Logo Upload */}
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-center p-4 bg-gray-50 rounded-2xl border border-gray-200">
                                     <div className="flex flex-col items-center">
-                                        {formData.logoUrl ? (
-                                            <>
-                                                <div className="w-40 h-28 bg-white rounded-xl border border-gray-200 p-2 flex items-center justify-center overflow-hidden">
-                                                    <img src={formData.logoUrl} alt="Logo" className="max-w-full max-h-full object-contain" />
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setFormData((p) => ({ ...p, logoUrl: '' }));
-                                                        if (fileInputRef.current) fileInputRef.current.value = '';
-                                                    }}
-                                                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
-                                                >
-                                                    <Trash2 size={13} /> Remove Logo
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <div className="w-24 h-24 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-500">
-                                                <Building2 size={36} />
-                                            </div>
+                                        <div className="w-40 h-28 bg-white rounded-xl border border-gray-200 p-2 flex items-center justify-center overflow-hidden">
+                                            <img src={formData.logoUrl || defaultLogo} alt="Logo" className="max-w-full max-h-full object-contain" />
+                                        </div>
+                                        {formData.logoUrl && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setFormData((p) => ({ ...p, logoUrl: '' }));
+                                                    if (fileInputRef.current) fileInputRef.current.value = '';
+                                                }}
+                                                className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                                            >
+                                                <Trash2 size={13} /> Remove Logo
+                                            </button>
                                         )}
                                     </div>
 
@@ -609,14 +603,20 @@ export default function SettingsPage() {
                                             className={inputClass}
                                         />
                                     </div>
-                                    <div className="md:col-span-2">
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">System Subtitle (Login Page)</label>
+                                    <div className="md:col-span-2 p-4 rounded-xl border-2 border-purple-300 bg-purple-50">
+                                        <label htmlFor="loginTitle" className="block text-sm font-bold text-purple-900 mb-1">Login Page Title</label>
                                         <input
+                                            id="loginTitle"
                                             type="text"
-                                            value={formData.systemSubtitle}
-                                            onChange={(e) => setFormData((p) => ({ ...p, systemSubtitle: e.target.value }))}
+                                            maxLength={60}
+                                            value={formData.loginTitle}
+                                            onChange={(e) => setFormData((p) => ({ ...p, loginTitle: e.target.value }))}
+                                            placeholder={`${formData.companyName} – Photography Studio`}
                                             className={inputClass}
                                         />
+                                        <p className="text-xs text-purple-800 mt-1.5">
+                                            The big heading on the login page. Leave it empty to show &quot;{formData.companyName} – Photography Studio&quot;.
+                                        </p>
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
@@ -795,8 +795,8 @@ export default function SettingsPage() {
                                                 <div className="bg-gray-100 rounded-xl p-5 flex justify-center border border-gray-200">
                                                     <div className="w-[300px] bg-white border border-gray-300 shadow-sm rounded-sm px-4 py-5 text-[11px] text-gray-800 space-y-3">
                                                         <div className="text-center space-y-1">
-                                                            {formData.letterhead.showLogo && formData.logoUrl && (
-                                                                <img src={formData.logoUrl} alt="Logo" className="h-11 mx-auto object-contain mb-1" />
+                                                            {formData.letterhead.showLogo && (
+                                                                <img src={formData.logoUrl || defaultLogo} alt="Logo" className="h-11 mx-auto object-contain mb-1" />
                                                             )}
                                                             <p className="font-bold text-xs tracking-wide text-gray-900">{displayTitle}</p>
                                                             {formData.letterhead.subHeader && (
@@ -856,9 +856,9 @@ export default function SettingsPage() {
                                                         style={{ backgroundColor: formData.docColors.primary, color: formData.docColors.headerText || '#FFFFFF' }}
                                                     >
                                                         <div className="flex items-center gap-3.5 min-w-0">
-                                                            {formData.letterhead.showLogo && formData.logoUrl && (
+                                                            {formData.letterhead.showLogo && (
                                                                 <div className="w-14 h-12 bg-white rounded-lg p-1 flex items-center justify-center shrink-0">
-                                                                    <img src={formData.logoUrl} alt="Logo" className="max-w-full max-h-full object-contain" />
+                                                                    <img src={formData.logoUrl || defaultLogo} alt="Logo" className="max-w-full max-h-full object-contain" />
                                                                 </div>
                                                             )}
                                                             <div className="min-w-0">
