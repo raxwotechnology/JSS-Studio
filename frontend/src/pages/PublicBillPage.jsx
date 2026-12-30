@@ -7,6 +7,7 @@ import { useCompanySettings } from '../features/settings/useSettings';
 import { choosePaperAndPrint } from '../utils/printElement';
 import defaultLogo from '../images/logo.jpg';
 import PackageContents from '../components/print/PackageContents';
+import { SYSTEM_CONTACT } from '../utils/systemContact';
 
 const fmt = (n) =>
     new Intl.NumberFormat('en-LK', {
@@ -335,6 +336,7 @@ export default function PublicBillPage() {
                 <div style={{ textAlign: 'center', marginTop: '10px', paddingTop: '6px', borderTop: '1px dashed #ccc', fontSize: '10px', color: '#555' }}>
                     <div style={{ fontWeight: '600' }}>Raxwo (Pvt) Ltd</div>
                     <div>Tel: 0743573333</div>
+                    <div>{SYSTEM_CONTACT}</div>
                 </div>
             </div>
         </div>

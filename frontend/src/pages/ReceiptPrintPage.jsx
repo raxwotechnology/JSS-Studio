@@ -11,6 +11,7 @@ import { choosePaperAndPrint, printElement } from '../utils/printElement';
 import { defaultPaper } from '../utils/paperSizes';
 import defaultLogo from '../images/logo.jpg';
 import PackageContents from '../components/print/PackageContents';
+import { SYSTEM_CONTACT } from '../utils/systemContact';
 
 const fmt = (n) => new Intl.NumberFormat('en-LK', {
     minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -359,6 +360,7 @@ export default function ReceiptPrintPage() {
                 <div style={{ textAlign: 'center', marginTop: '10px', paddingTop: '6px', borderTop: '1px dashed #ccc', fontSize: '10px', color: '#555' }}>
                     <div style={{ fontWeight: '600' }}>Raxwo (Pvt) Ltd</div>
                     <div>Tel: 0743573333</div>
+                    <div>{SYSTEM_CONTACT}</div>
                 </div>
 
                 <div style={{ height: '12px' }} />

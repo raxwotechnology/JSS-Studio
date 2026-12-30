@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import { useCompanySettings } from '../../features/settings/useSettings';
 import defaultLogo from '../../images/logo.jpg';
 import PackageContents from './PackageContents';
+import { SYSTEM_CONTACT } from '../../utils/systemContact';
 
 const fmt = (n) => new Intl.NumberFormat('en-LK', {
     style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -208,6 +209,7 @@ const ThermalReceipt = forwardRef(({ invoice, payments = [], companyInfo: propCo
             <div className="text-center mt-3 pt-2 border-t border-dashed border-gray-300 text-[10px] text-gray-600">
                 <div className="font-semibold">Raxwo (Pvt) Ltd</div>
                 <div>Tel: 0743573333</div>
+                <div>{SYSTEM_CONTACT}</div>
             </div>
 
             <div className="h-4"></div>

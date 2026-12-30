@@ -662,6 +662,8 @@ export const getInvoicePrintJson = asyncHandler(async (req, res) => {
         });
     }
 
+    addText('System Admin: 0767550174', 0, 1, 0);
+
     addText(' ', 0, 1, 0); // Spacing before end of receipt
 
     // Convert print sequence array to key-indexed object (matches PHP forced object)

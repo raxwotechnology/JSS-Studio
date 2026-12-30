@@ -7,6 +7,7 @@ import { useCompanySettings } from '../features/settings/useSettings';
 import Button from '../components/ui/Button';
 import { choosePaperAndPrint } from '../utils/printElement';
 import defaultLogo from '../images/logo.jpg';
+import { SYSTEM_CONTACT } from '../utils/systemContact';
 
 const fmt = (n) =>
     new Intl.NumberFormat('en-LK', {
@@ -232,6 +233,7 @@ export default function PaymentReceiptPage() {
                                 {line}
                             </p>
                         ))}
+                        <p className="text-xs text-gray-500 mt-1">{SYSTEM_CONTACT}</p>
                     </div>
                 </div>
             </div>
