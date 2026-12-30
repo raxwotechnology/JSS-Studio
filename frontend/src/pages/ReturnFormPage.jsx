@@ -11,7 +11,8 @@ import Select from '../components/ui/Select';
 import Input from '../components/ui/Input';
 import Textarea from '../components/ui/Textarea';
 
-import { customersApi } from '../features/customers/customersApi';
+import CustomerPicker from '../features/customers/CustomerPicker';
+import { useCustomerPicker } from '../features/customers/useCustomerPicker';
 import { productsApi } from '../features/products/productsApi';
 import { useCreateReturn } from '../features/returns/useReturns';
 
@@ -33,17 +34,14 @@ export default function ReturnFormPage() {
     const navigate = useNavigate();
     const createMutation = useCreateReturn();
 
-    const [customerId, setCustomerId] = useState('');
     const [selectedOrderIds, setSelectedOrderIds] = useState([]);
     const [items, setItems] = useState([]);
+    const picker = useCustomerPicker({ onChange: () => { setSelectedOrderIds([]); setItems([]); } });
+    const { customerId } = picker;
     const [customerNotes, setCustomerNotes] = useState('');
     const [internalNotes, setInternalNotes] = useState('');
     const [manualProductId, setManualProductId] = useState('');
 
-    const { data: customersData } = useQuery({
-        queryKey: ['customers', 'active'],
-        queryFn: () => customersApi.list({ status: 'active', limit: 500 }),
-    });
     const { data: productsData } = useQuery({
         queryKey: ['products', 'active'],
         queryFn: () => productsApi.list({ status: 'active', limit: 500 }),
@@ -59,11 +57,9 @@ export default function ReturnFormPage() {
         enabled: !!customerId,
     });
 
-    const customers = customersData?.data || [];
     const products = productsData?.data || [];
     const orders = (ordersData?.data || []).filter((o) => !o.status || ['delivered', 'invoiced', 'completed'].includes(o.status));
 
-    const customerOptions = customers.map((c) => ({ value: c._id, label: `${c.displayName} (${c.customerCode})` }));
     const productOptions = products.map((p) => ({
         value: p._id,
         label: `${p.name} (${p.productCode}) — LKR ${p.basePrice || 0}`,
@@ -158,7 +154,7 @@ export default function ReturnFormPage() {
     const fmt = (n) => new Intl.NumberFormat('en-LK', { style: 'currency', currency: 'LKR', minimumFractionDigits: 2 }).format(n || 0);
 
     const submit = async () => {
-        if (!customerId) { toast.error('Select customer'); return; }
+        if (!customerId) { toast.error(picker.phone ? 'No customer chosen for this phone number' : 'Enter the customer phone number'); return; }
         if (items.length === 0) { toast.error('Add at least one item'); return; }
 
         try {
@@ -194,9 +190,7 @@ export default function ReturnFormPage() {
                 <div className="col-span-2 space-y-6">
                     <Card className="p-6">
                         <h3 className="text-sm font-semibold text-gray-700 mb-4">Customer & Source Orders</h3>
-                        <Select label="Customer" required placeholder="Select customer..."
-                            options={customerOptions} value={customerId}
-                            onChange={(e) => { setCustomerId(e.target.value); setSelectedOrderIds([]); setItems([]); }} />
+                        <CustomerPicker picker={picker} autoFocus />
 
                         {customerId && ordersLoading && (
                             <p className="text-xs text-gray-500 mt-3">Loading eligible orders...</p>

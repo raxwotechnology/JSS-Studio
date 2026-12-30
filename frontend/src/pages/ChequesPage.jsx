@@ -14,7 +14,8 @@ import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Textarea from '../components/ui/Textarea';
 import ReportExportButtons from '../components/reports/ReportExportButtons';
-import { customersApi } from '../features/customers/customersApi';
+import CustomerPicker from '../features/customers/CustomerPicker';
+import { useCustomerPicker } from '../features/customers/useCustomerPicker';
 import { suppliersApi } from '../features/suppliers/suppliersApi';
 import api from '../api/axios';
 
@@ -23,7 +24,6 @@ const initialChequeForm = () => ({
     chequeNumber: '',
     chequeDate: new Date().toISOString().split('T')[0],
     amount: '',
-    customerId: '',
     supplierId: '',
     payeeName: '',
     bankName: '',
@@ -51,17 +51,12 @@ export default function ChequesPage() {
     const bankAccounts = bankAccountsData?.data || [];
     const bankOptions = bankAccounts.map(a => ({ value: a._id, label: `${a.accountName} (${a.bankName})` }));
 
-    const { data: customersData } = useQuery({
-        queryKey: ['customers', 'cheque-select'],
-        queryFn: () => customersApi.list({ limit: 500 }),
-        enabled: isAddModalOpen && addForm.direction === 'incoming',
-    });
+    const picker = useCustomerPicker({ status: '', enabled: isAddModalOpen && addForm.direction === 'incoming' });
     const { data: suppliersData } = useQuery({
         queryKey: ['suppliers', 'cheque-select'],
         queryFn: () => suppliersApi.list({ limit: 500 }),
         enabled: isAddModalOpen && addForm.direction === 'outgoing',
     });
-    const customerOptions = (customersData?.data || []).map((c) => ({ value: c._id, label: c.displayName }));
     const supplierOptions = (suppliersData?.data || []).map((s) => ({ value: s._id, label: s.displayName }));
 
     const hasDateFilter = Boolean(filters.startDate || filters.endDate);
@@ -90,6 +85,7 @@ export default function ChequesPage() {
             toast.success('Cheque added successfully');
             setIsAddModalOpen(false);
             setAddForm(initialChequeForm());
+            picker.clear();
         },
         onError: (err) => toast.error(err.response?.data?.message || 'Failed to add cheque'),
     });
@@ -187,20 +183,25 @@ export default function ChequesPage() {
             toast.error('Enter a valid amount greater than 0');
             return;
         }
+        const incoming = addForm.direction === 'incoming';
+        if (incoming && picker.phone && !picker.customerId) {
+            toast.error('No customer chosen for this phone number');
+            return;
+        }
 
         const payload = {
             direction: addForm.direction,
             chequeNumber: addForm.chequeNumber.trim(),
             chequeDate: addForm.chequeDate,
             amount: numericAmount,
-            payeeName: addForm.payeeName.trim() || undefined,
+            payeeName: addForm.payeeName.trim() || (incoming && picker.customer?.displayName) || undefined,
             bankName: addForm.bankName.trim() || undefined,
             branchName: addForm.branchName.trim() || undefined,
             status: addForm.status || 'pending',
             notes: addForm.notes.trim() || undefined,
         };
-        if (addForm.direction === 'incoming' && addForm.customerId) {
-            payload.customerId = addForm.customerId;
+        if (incoming && picker.customerId) {
+            payload.customerId = picker.customerId;
         }
         if (addForm.direction === 'outgoing' && addForm.supplierId) {
             payload.supplierId = addForm.supplierId;
@@ -264,6 +265,7 @@ export default function ChequesPage() {
                             variant="primary"
                             onClick={() => {
                                 setAddForm(initialChequeForm());
+                                picker.clear();
                                 setIsAddModalOpen(true);
                             }}
                         >
@@ -316,7 +318,7 @@ export default function ChequesPage() {
                             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
                             <input
                                 type="text"
-                                placeholder="Search cheques..."
+                                placeholder="Search cheque, bank, name or phone..."
                                 className="w-full h-[38px] pl-8 pr-2.5 border border-gray-300 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
                                 value={filters.search}
                                 onChange={(e) => setFilters({ ...filters, search: e.target.value, page: 1 })}
@@ -412,7 +414,7 @@ export default function ChequesPage() {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setAddForm((f) => ({ ...f, direction: 'outgoing', customerId: '', payeeName: '' }))}
+                                onClick={() => setAddForm((f) => ({ ...f, direction: 'outgoing', payeeName: '' }))}
                                 className={`p-3 border rounded-lg text-left transition ${
                                     addForm.direction === 'outgoing'
                                         ? 'border-amber-500 bg-amber-50'
@@ -467,21 +469,7 @@ export default function ChequesPage() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             {addForm.direction === 'incoming' ? (
-                                <Select
-                                    label="Customer (optional)"
-                                    placeholder="Select customer..."
-                                    options={customerOptions}
-                                    value={addForm.customerId}
-                                    onChange={(e) => {
-                                        const id = e.target.value;
-                                        const found = customerOptions.find((c) => c.value === id);
-                                        setAddForm((f) => ({
-                                            ...f,
-                                            customerId: id,
-                                            payeeName: found ? found.label : f.payeeName,
-                                        }));
-                                    }}
-                                />
+                                <div className="sm:col-span-2"><CustomerPicker picker={picker} required={false} /></div>
                             ) : (
                                 <Select
                                     label="Supplier (optional)"

@@ -40,6 +40,7 @@ export default function PaymentsPage() {
     const [deleting, setDeleting] = useState(null);
 
     const [filters, setFilters] = useState({
+        search: '',
         direction: '',
         method: '',
         status: '',
@@ -54,6 +55,7 @@ export default function PaymentsPage() {
             page: filters.page,
             limit: filters.limit,
         };
+        if (filters.search?.trim()) p.search = filters.search.trim();
         if (filters.direction) p.direction = filters.direction;
         if (filters.method) p.method = filters.method;
         if (filters.status) p.status = filters.status;
@@ -69,7 +71,7 @@ export default function PaymentsPage() {
     const totalPages = data?.totalPages || 1;
 
     const hasActiveFilters = Boolean(
-        filters.direction || filters.method || filters.status || filters.startDate || filters.endDate
+        filters.search || filters.direction || filters.method || filters.status || filters.startDate || filters.endDate
     );
 
     const formatMoney = (n) =>
@@ -211,6 +213,7 @@ export default function PaymentsPage() {
     ];
 
     const subtitleParts = [
+        filters.search ? `Search: ${filters.search}` : null,
         filters.direction ? `Type: ${filters.direction === 'received' ? 'Received (IN)' : 'Paid Out (OUT)'}` : 'All Types',
         filters.method ? `Method: ${methodLabels[filters.method] || filters.method}` : 'All Methods',
         filters.status ? `Status: ${filters.status}` : 'All Statuses',
@@ -299,6 +302,19 @@ export default function PaymentsPage() {
 
             <Card>
                 <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3 items-end">
+                    <div className="flex-[2] min-w-[220px]">
+                        <label htmlFor="payment-search" className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
+                            Search
+                        </label>
+                        <input
+                            id="payment-search"
+                            type="text"
+                            placeholder="Phone, name or payment #..."
+                            value={filters.search}
+                            onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
+                            className="w-full h-[40px] px-3 text-[13px] border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:border-primary-500 focus:ring-primary-200"
+                        />
+                    </div>
                     <div className="flex-1 min-w-[140px]">
                         <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
                             Type
@@ -381,6 +397,7 @@ export default function PaymentsPage() {
                             onClick={() =>
                                 setFilters((f) => ({
                                     ...f,
+                                    search: '',
                                     direction: '',
                                     method: '',
                                     status: '',

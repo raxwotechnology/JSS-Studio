@@ -12,7 +12,8 @@ import Select from '../components/ui/Select';
 import Textarea from '../components/ui/Textarea';
 import Badge from '../components/ui/Badge';
 
-import { customersApi } from '../features/customers/customersApi';
+import CustomerPicker from '../features/customers/CustomerPicker';
+import { useCustomerPicker } from '../features/customers/useCustomerPicker';
 import { suppliersApi } from '../features/suppliers/suppliersApi';
 import { invoicesApi } from '../features/invoices/invoicesApi';
 import { billsApi } from '../features/bills/billsApi';
@@ -26,7 +27,6 @@ export default function PaymentFormPage() {
     const preBillId = params.get('billId');
 
     const [direction, setDirection] = useState(preBillId ? 'paid' : 'received');
-    const [customerId, setCustomerId] = useState('');
     const [supplierId, setSupplierId] = useState('');
     const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
     const [amount, setAmount] = useState(0);
@@ -38,14 +38,14 @@ export default function PaymentFormPage() {
     const [bankAccountId, setBankAccountId] = useState('');
     const [notes, setNotes] = useState('');
     const [allocations, setAllocations] = useState([]);
+    const picker = useCustomerPicker({
+        enabled: direction === 'received',
+        onChange: () => setAllocations([]),
+    });
+    const { customerId, load: loadCustomer } = picker;
 
     const mutation = useCreatePayment();
 
-    const { data: customersData } = useQuery({
-        queryKey: ['customers', 'active'],
-        queryFn: () => customersApi.list({ status: 'active', limit: 500 }),
-        enabled: direction === 'received',
-    });
     const { data: suppliersData } = useQuery({
         queryKey: ['suppliers', 'active'],
         queryFn: () => suppliersApi.list({ status: 'active', limit: 500 }),
@@ -75,7 +75,11 @@ export default function PaymentFormPage() {
                 const result = await invoicesApi.getById(preInvoiceId);
                 const inv = result.data;
                 setDirection('received');
-                setCustomerId(inv.customerId?._id || inv.customerId);
+                loadCustomer({
+                    _id: inv.customerId?._id || inv.customerId,
+                    displayName: inv.customerSnapshot?.name,
+                    primaryContact: { phone: inv.customerSnapshot?.phone },
+                });
                 setAmount(inv.balanceDue);
                 setAllocations([{
                     documentType: 'invoice', documentId: inv._id,
@@ -94,9 +98,8 @@ export default function PaymentFormPage() {
                 }]);
             }
         })();
-    }, [preInvoiceId, preBillId]);
+    }, [preInvoiceId, preBillId, loadCustomer]);
 
-    const customerOptions = (customersData?.data || []).map((c) => ({ value: c._id, label: `${c.displayName} (${c.customerCode})` }));
     const supplierOptions = (suppliersData?.data || []).map((s) => ({ value: s._id, label: `${s.displayName} (${s.supplierCode})` }));
     const openDocs = direction === 'received' ? (invoicesData?.data || []) : (billsData?.data || []);
 
@@ -141,7 +144,7 @@ export default function PaymentFormPage() {
 
     const submit = async () => {
         if (!amount || amount <= 0) { toast.error('Enter amount'); return; }
-        if (direction === 'received' && !customerId) { toast.error('Select customer'); return; }
+        if (direction === 'received' && !customerId) { toast.error(picker.phone ? 'No customer chosen for this phone number' : 'Enter the customer phone number'); return; }
         if (direction === 'paid' && !supplierId) { toast.error('Select supplier'); return; }
         if (totalAllocated > +amount) { toast.error('Allocations exceed payment amount'); return; }
 
@@ -183,7 +186,7 @@ export default function PaymentFormPage() {
                                     <p className="font-medium">Money Received</p>
                                     <p className="text-xs text-gray-500">From customer</p>
                                 </button>
-                                <button type="button" onClick={() => { setDirection('paid'); setAllocations([]); setCustomerId(''); }}
+                                <button type="button" onClick={() => { setDirection('paid'); setAllocations([]); picker.clear(); }}
                                     className={`p-3 border rounded-lg ${direction === 'paid' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
                                     <p className="font-medium">Money Paid</p>
                                     <p className="text-xs text-gray-500">To supplier</p>
@@ -191,8 +194,7 @@ export default function PaymentFormPage() {
                             </div>
 
                             {direction === 'received' ? (
-                                <Select label="Customer" required placeholder="Select customer..."
-                                    options={customerOptions} value={customerId} onChange={(e) => { setCustomerId(e.target.value); setAllocations([]); }} />
+                                <CustomerPicker picker={picker} autoFocus={!preInvoiceId} />
                             ) : (
                                 <Select label="Supplier" required placeholder="Select supplier..."
                                     options={supplierOptions} value={supplierId} onChange={(e) => { setSupplierId(e.target.value); setAllocations([]); }} />

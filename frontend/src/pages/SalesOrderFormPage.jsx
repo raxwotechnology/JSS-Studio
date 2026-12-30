@@ -14,7 +14,8 @@ import Select from '../components/ui/Select';
 import Input from '../components/ui/Input';
 import Textarea from '../components/ui/Textarea';
 import Badge from '../components/ui/Badge';
-import { customersApi } from '../features/customers/customersApi';
+import CustomerPicker from '../features/customers/CustomerPicker';
+import { useCustomerPicker } from '../features/customers/useCustomerPicker';
 import { productsApi } from '../features/products/productsApi';
 import { stockApi } from '../features/stock/stockApi';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
@@ -32,9 +33,10 @@ export default function SalesOrderFormPage() {
     const [prefilled, setPrefilled] = useState(false);
 
     // Form state
-    const [customerId, setCustomerId] = useState('');
     const [sourceWarehouseId, setSourceWarehouseId] = useState('');
     const [shippingAddressLabel, setShippingAddressLabel] = useState('');
+    const picker = useCustomerPicker({ allowNew: true, onChange: () => setShippingAddressLabel('') });
+    const { load: loadCustomer, customer: selectedCustomer } = picker;
     const [priority, setPriority] = useState('normal');
     const [requestedDeliveryDate, setRequestedDeliveryDate] = useState('');
     const [customerNotes, setCustomerNotes] = useState('');
@@ -47,17 +49,12 @@ export default function SalesOrderFormPage() {
     const [isQuickCustomerOpen, setIsQuickCustomerOpen] = useState(false);
 
     // Data
-    const { data: customersData } = useQuery({
-        queryKey: ['customers', 'active'],
-        queryFn: () => customersApi.list({ status: 'active', limit: 500 }),
-    });
     const { data: productsData } = useQuery({
         queryKey: ['products', 'active'],
         queryFn: () => productsApi.list({ status: 'active', limit: 500 }),
     });
     const { data: warehousesData } = useWarehouses({ isActive: true });
 
-    const customers = customersData?.data || [];
     const products = productsData?.data || [];
     const warehouses = warehousesData?.data || [];
 
@@ -72,7 +69,11 @@ export default function SalesOrderFormPage() {
     // Prefill form in edit mode
     useEffect(() => {
         if (isEdit && existingOrder && !prefilled) {
-            setCustomerId(existingOrder.customerId?._id || existingOrder.customerId || '');
+            loadCustomer({
+                _id: existingOrder.customerId?._id || existingOrder.customerId,
+                displayName: existingOrder.customerSnapshot?.name || existingOrder.customerId?.displayName,
+                primaryContact: { phone: existingOrder.customerSnapshot?.phone },
+            });
             setSourceWarehouseId(existingOrder.sourceWarehouseId?._id || existingOrder.sourceWarehouseId || '');
             setShippingAddressLabel(existingOrder.shippingAddressLabel || '');
             setPriority(existingOrder.priority || 'normal');
@@ -102,7 +103,7 @@ export default function SalesOrderFormPage() {
             );
             setPrefilled(true);
         }
-    }, [isEdit, existingOrder, prefilled]);
+    }, [isEdit, existingOrder, prefilled, loadCustomer]);
 
     const selectedWarehouse = warehouses.find((w) => w._id === sourceWarehouseId);
 
@@ -127,16 +128,6 @@ export default function SalesOrderFormPage() {
         });
         return map;
     }, [stockItems]);
-
-    const selectedCustomer = useMemo(
-        () => customers.find((c) => c._id === customerId),
-        [customerId, customers]
-    );
-
-    const customerOptions = customers.map((c) => ({
-        value: c._id,
-        label: `${c.displayName} (${c.customerCode})`,
-    }));
 
     const warehouseOptions = warehouses.map((w) => ({
         value: w._id,
@@ -234,7 +225,6 @@ export default function SalesOrderFormPage() {
     }).format(n || 0);
 
     const handleSubmit = async (saveAsDraft = false) => {
-        if (!customerId) { toast.error('Select a customer'); return; }
         if (!sourceWarehouseId) { toast.error('Select a warehouse'); return; }
         if (items.length === 0) { toast.error('Add at least one item'); return; }
         if (items.some((i) => !i.productId || !i.orderedQuantity)) {
@@ -253,6 +243,14 @@ export default function SalesOrderFormPage() {
                     return;
                 }
             }
+        }
+
+        let customerId;
+        try {
+            customerId = await picker.resolve();
+        } catch (err) {
+            toast.error(err.response?.data?.message || err.message);
+            return;
         }
 
         const payload = {
@@ -325,19 +323,14 @@ export default function SalesOrderFormPage() {
                         <div className="space-y-4">
 
                             {/* Customer with quick-create button */}
-                            <div className="flex gap-2 items-end">
+                            <div className="flex gap-2 items-start">
                                 <div className="flex-1">
-                                    <Select
-                                        label="Customer" required
-                                        placeholder="Select a customer..."
-                                        options={customerOptions}
-                                        value={customerId}
-                                        onChange={(e) => { setCustomerId(e.target.value); setShippingAddressLabel(''); }}
-                                    />
+                                    <CustomerPicker picker={picker} autoFocus={!isEdit} />
                                 </div>
                                 <Button
                                     variant="outline"
                                     type="button"
+                                    className="mt-6"
                                     onClick={() => setIsQuickCustomerOpen(true)}
                                     title="Quick add new customer">
                                     <UserPlus size={14} />
@@ -606,7 +599,7 @@ export default function SalesOrderFormPage() {
                                     variant="primary" fullWidth
                                     onClick={() => handleSubmit(false)}
                                     loading={updateOrder.isPending}
-                                    disabled={items.length === 0 || !customerId || !sourceWarehouseId}>
+                                    disabled={items.length === 0 || !picker.ready || !sourceWarehouseId}>
                                     <Save size={16} className="mr-1.5" /> Save Changes
                                 </Button>
                             ) : (
@@ -614,15 +607,15 @@ export default function SalesOrderFormPage() {
                                     <Button
                                         variant="primary" fullWidth
                                         onClick={() => handleSubmit(false)}
-                                        loading={createOrder.isPending}
-                                        disabled={items.length === 0 || !customerId || !sourceWarehouseId}>
+                                        loading={createOrder.isPending || picker.resolving}
+                                        disabled={items.length === 0 || !picker.ready || !sourceWarehouseId}>
                                         <Save size={16} className="mr-1.5" /> Create &amp; Approve
                                     </Button>
                                     <Button
                                         variant="outline" fullWidth
                                         onClick={() => handleSubmit(true)}
-                                        loading={createOrder.isPending}
-                                        disabled={items.length === 0 || !customerId || !sourceWarehouseId}>
+                                        loading={createOrder.isPending || picker.resolving}
+                                        disabled={items.length === 0 || !picker.ready || !sourceWarehouseId}>
                                         Save as Draft
                                     </Button>
                                     <p className="text-xs text-gray-500 text-center pt-2">
@@ -639,7 +632,7 @@ export default function SalesOrderFormPage() {
             <QuickCreateCustomerModal
                 isOpen={isQuickCustomerOpen}
                 onClose={() => setIsQuickCustomerOpen(false)}
-                onCreated={(newCustomer) => setCustomerId(newCustomer._id)}
+                onCreated={picker.select}
             />
         </div>
     );

@@ -1,4 +1,5 @@
 import asyncHandler from 'express-async-handler';
+import { customerPhoneConditions, textMatch } from '../utils/searchFilter.js';
 import Payment from '../models/Payment.js';
 import Invoice from '../models/Invoice.js';
 import Bill from '../models/Bill.js';
@@ -153,13 +154,20 @@ export const createPayment = asyncHandler(async (req, res) => {
 export const getPayments = asyncHandler(async (req, res) => {
     const {
         direction, customerId, supplierId, method, status,
-        startDate, endDate,
+        startDate, endDate, search,
         page = 1, limit = 20,
     } = req.query;
 
     const { documentId } = req.query;
 
     const filter = {};
+    if (search) {
+        filter.$or = [
+            { paymentNumber: textMatch(search) },
+            { partyName: textMatch(search) },
+            ...(await customerPhoneConditions(search)),
+        ];
+    }
     if (direction) filter.direction = direction;
     if (customerId) filter.customerId = customerId;
     if (documentId) {

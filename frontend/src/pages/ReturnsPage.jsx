@@ -138,7 +138,7 @@ export default function ReturnsPage() {
                 <div className="p-4 border-b flex flex-wrap gap-3">
                     <div className="relative flex-1 min-w-[200px]">
                         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input type="text" placeholder="Search..." className="w-full h-[38px] pl-9 pr-3 border border-gray-300 rounded-lg text-sm"
+                        <input type="text" placeholder="Search by RMA #, customer or phone..." className="w-full h-[38px] pl-9 pr-3 border border-gray-300 rounded-lg text-sm"
                             value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))} />
                     </div>
                     <div className="w-56">

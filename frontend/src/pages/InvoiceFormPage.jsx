@@ -11,7 +11,8 @@ import Select from '../components/ui/Select';
 import Input from '../components/ui/Input';
 import Textarea from '../components/ui/Textarea';
 
-import { customersApi } from '../features/customers/customersApi';
+import CustomerPicker from '../features/customers/CustomerPicker';
+import { useCustomerPicker } from '../features/customers/useCustomerPicker';
 import { productsApi } from '../features/products/productsApi';
 import { useCreateInvoice } from '../features/invoices/useInvoices';
 
@@ -19,7 +20,7 @@ export default function InvoiceFormPage() {
     const navigate = useNavigate();
     const createMutation = useCreateInvoice();
 
-    const [customerId, setCustomerId] = useState('');
+    const picker = useCustomerPicker({ allowNew: true });
     const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
     const [dueDate, setDueDate] = useState('');
     const [invoiceType, setInvoiceType] = useState('standard');
@@ -30,18 +31,11 @@ export default function InvoiceFormPage() {
     const [discountValue, setDiscountValue] = useState(0);
     const [items, setItems] = useState([{ productName: '', quantity: 1, unitPrice: 0 }]);
 
-    const { data: customersData } = useQuery({
-        queryKey: ['customers', 'active'],
-        queryFn: () => customersApi.list({ status: 'active', limit: 500 }),
-    });
     const { data: productsData } = useQuery({
         queryKey: ['products', 'active'],
         queryFn: () => productsApi.list({ status: 'active', limit: 500 }),
     });
 
-    const customerOptions = (customersData?.data || []).map((c) => ({
-        value: c._id, label: `${c.displayName} (${c.customerCode})`,
-    }));
     const productOptions = (productsData?.data || []).map((p) => ({
         value: p._id, label: `${p.name} — ${p.productCode}`,
     }));
@@ -78,9 +72,16 @@ export default function InvoiceFormPage() {
     const fmt = (n) => new Intl.NumberFormat('en-LK', { style: 'currency', currency: 'LKR', minimumFractionDigits: 2 }).format(n || 0);
 
     const submit = async () => {
-        if (!customerId) { toast.error('Select customer'); return; }
         if (items.length === 0 || items.some((i) => !i.productName || !i.quantity)) {
             toast.error('All items need a name and quantity');
+            return;
+        }
+
+        let customerId;
+        try {
+            customerId = await picker.resolve();
+        } catch (err) {
+            toast.error(err.response?.data?.message || err.message);
             return;
         }
 
@@ -103,6 +104,8 @@ export default function InvoiceFormPage() {
                 notes: notes || undefined,
                 paymentInstructions: paymentInstructions || undefined,
                 status: 'approved',
+                smsPhone: picker.phone || undefined,
+                frontendBaseUrl: window.location.origin,
             });
             navigate(`/invoices/${result.data._id}`);
         } catch { }
@@ -121,8 +124,7 @@ export default function InvoiceFormPage() {
                     <Card className="p-6">
                         <h3 className="text-sm font-semibold text-gray-700 mb-4">Customer & Dates</h3>
                         <div className="space-y-4">
-                            <Select label="Customer" required placeholder="Select customer..."
-                                options={customerOptions} value={customerId} onChange={(e) => setCustomerId(e.target.value)} />
+                            <CustomerPicker picker={picker} autoFocus />
                             <div className="grid grid-cols-3 gap-4">
                                 <Input label="Invoice Date" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
                                 <Input label="Due Date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
@@ -213,8 +215,8 @@ export default function InvoiceFormPage() {
                                 <span>Total</span><span className="text-primary-600">{fmt(totals.grand)}</span>
                             </div>
                         </div>
-                        <Button variant="primary" fullWidth className="mt-6" onClick={submit} loading={createMutation.isPending}
-                            disabled={!customerId || items.length === 0}>
+                        <Button variant="primary" fullWidth className="mt-6" onClick={submit} loading={createMutation.isPending || picker.resolving}
+                            disabled={!picker.ready || items.length === 0}>
                             <Save size={16} className="mr-1.5" /> Create Invoice
                         </Button>
                     </Card>

@@ -1,4 +1,5 @@
 import asyncHandler from 'express-async-handler';
+import { customerPhoneConditions, phoneMatch, textMatch } from '../utils/searchFilter.js';
 import mongoose from 'mongoose';
 import CustomerReturn from '../models/CustomerReturn.js';
 import CreditNote from '../models/CreditNote.js';
@@ -114,8 +115,10 @@ export const getReturns = asyncHandler(async (req, res) => {
     const filter = {};
     if (search) {
         filter.$or = [
-            { rmaNumber: { $regex: search, $options: 'i' } },
-            { 'customerSnapshot.name': { $regex: search, $options: 'i' } },
+            { rmaNumber: textMatch(search) },
+            { 'customerSnapshot.name': textMatch(search) },
+            { 'customerSnapshot.phone': phoneMatch(search) },
+            ...(await customerPhoneConditions(search)),
         ];
     }
     if (customerId) filter.customerId = customerId;

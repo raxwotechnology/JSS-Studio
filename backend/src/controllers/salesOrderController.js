@@ -1,4 +1,5 @@
 import asyncHandler from 'express-async-handler';
+import { customerPhoneConditions, phoneMatch, textMatch } from '../utils/searchFilter.js';
 import SalesOrder from '../models/SalesOrder.js';
 import Customer from '../models/Customer.js';
 import Product from '../models/Product.js';
@@ -485,9 +486,11 @@ export const getSalesOrders = asyncHandler(async (req, res) => {
 
     if (search) {
         filter.$or = [
-            { orderNumber: { $regex: search, $options: 'i' } },
-            { 'customerSnapshot.name': { $regex: search, $options: 'i' } },
-            { 'customerSnapshot.code': { $regex: search, $options: 'i' } },
+            { orderNumber: textMatch(search) },
+            { 'customerSnapshot.name': textMatch(search) },
+            { 'customerSnapshot.code': textMatch(search) },
+            { 'customerSnapshot.phone': phoneMatch(search) },
+            ...(await customerPhoneConditions(search)),
         ];
     }
     if (customerId) filter.customerId = customerId;

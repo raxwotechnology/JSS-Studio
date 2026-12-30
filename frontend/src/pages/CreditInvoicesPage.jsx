@@ -15,11 +15,12 @@ import Modal from '../components/ui/Modal';
 import Select from '../components/ui/Select';
 import KpiCard from '../components/ui/KpiCard';
 import { invoicesApi } from '../features/invoices/invoicesApi';
-import { customersApi } from '../features/customers/customersApi';
+import CustomerPicker from '../features/customers/CustomerPicker';
+import { phoneKey } from '../utils/phone';
+import { useCustomerPicker } from '../features/customers/useCustomerPicker';
 import { productsApi } from '../features/products/productsApi';
 import { paymentsApi } from '../features/payments/paymentsApi';
 import api from '../api/axios';
-import { customerHasPhone, isCompletePhone, PHONE_ERROR, phoneKey, toPhoneInput } from '../utils/phone';
 
 const fmt = (n) =>
     new Intl.NumberFormat('en-LK', {
@@ -39,24 +40,6 @@ const STATUS_BADGE = {
     cancelled: 'default',
 };
 
-function CustomerSuggestions({ customers, onSelect }) {
-    return (
-        <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white border rounded-xl shadow-xl overflow-hidden">
-            {customers.map((c) => (
-                <button
-                    key={c._id}
-                    type="button"
-                    onClick={() => onSelect(c)}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-indigo-50 border-b last:border-0"
-                >
-                    <p className="font-bold text-gray-800">{c.displayName}</p>
-                    <p className="text-gray-500">{c.primaryContact?.phone || c.customerCode}</p>
-                </button>
-            ))}
-        </div>
-    );
-}
-
 export default function CreditInvoicesPage() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -66,9 +49,7 @@ export default function CreditInvoicesPage() {
 
     // Create Credit Invoice modal
     const [isCreateOpen, setIsCreateOpen] = useState(false);
-    const [customerId, setCustomerId] = useState('');
-    const [customerNameInput, setCustomerNameInput] = useState('');
-    const [customerPhoneInput, setCustomerPhoneInput] = useState('');
+    const picker = useCustomerPicker({ allowNew: true, enabled: isCreateOpen });
     const [creditDays, setCreditDays] = useState(30);
     const [notes, setNotes] = useState('');
     const [otherCharges, setOtherCharges] = useState('');
@@ -97,10 +78,6 @@ export default function CreditInvoicesPage() {
         queryKey: ['credit-invoices'],
         queryFn: () => invoicesApi.list({ limit: 300, sortBy: 'invoiceDate', sortOrder: 'desc' }),
     });
-    const { data: customersRes } = useQuery({
-        queryKey: ['customers', 'active'],
-        queryFn: () => customersApi.list({ status: 'active', limit: 500 }),
-    });
     const { data: productsRes } = useQuery({
         queryKey: ['products', 'active'],
         queryFn: () => productsApi.list({ status: 'active', limit: 500 }),
@@ -115,7 +92,6 @@ export default function CreditInvoicesPage() {
         enabled: !!historyInvoice?._id,
     });
 
-    const customers = customersRes?.data || [];
     const products = productsRes?.data || [];
     const bankAccounts = bankAccountsRes?.data || [];
 
@@ -138,7 +114,8 @@ export default function CreditInvoicesPage() {
                 const matchName =
                     inv.customerSnapshot?.name?.toLowerCase().includes(q) ||
                     inv.customerId?.displayName?.toLowerCase().includes(q);
-                const matchPhone = inv.customerSnapshot?.phone?.includes(q);
+                const digits = /^[+\d\s-]+$/.test(q) ? phoneKey(q) : '';
+                const matchPhone = digits.length >= 3 && phoneKey(inv.customerSnapshot?.phone).includes(digits);
                 if (!matchNum && !matchName && !matchPhone) return false;
             }
             return true;
@@ -157,50 +134,6 @@ export default function CreditInvoicesPage() {
             { totalBilled: 0, totalCollected: 0, totalBalance: 0, overdue: 0 }
         );
     }, [allCreditInvoices]);
-
-    const selectedCustomer = customers.find((c) => c._id === customerId);
-
-    const phoneSuggestions = useMemo(() => {
-        const key = phoneKey(customerPhoneInput);
-        if (key.length < 3 || customerId) return [];
-        return customers.filter((c) => phoneKey(c.primaryContact?.phone).includes(key)).slice(0, 6);
-    }, [customerPhoneInput, customers, customerId]);
-
-    const nameSuggestions = useMemo(() => {
-        if (!customerNameInput.trim() || customerId) return [];
-        const q = customerNameInput.toLowerCase();
-        return customers
-            .filter((c) => c.displayName?.toLowerCase().includes(q) || c.customerCode?.toLowerCase().includes(q))
-            .slice(0, 6);
-    }, [customerNameInput, customers, customerId]);
-
-    const selectCustomer = (c) => {
-        setCustomerId(c._id);
-        setCustomerNameInput(c.displayName);
-        // Keep a number typed for a customer who has none saved
-        setCustomerPhoneInput((typed) => c.primaryContact?.phone || typed);
-    };
-
-    const clearCustomer = () => {
-        setCustomerId('');
-        setCustomerNameInput('');
-        setCustomerPhoneInput('');
-    };
-
-    const handlePhoneChange = (value) => {
-        setCustomerPhoneInput(value);
-        // A different number means a different customer
-        if (selectedCustomer?.primaryContact?.phone) {
-            setCustomerId('');
-            setCustomerNameInput('');
-        } else if (customerId) {
-            return;
-        }
-        if (isCompletePhone(value)) {
-            const matches = customers.filter((c) => customerHasPhone(c, value));
-            if (matches.length === 1) selectCustomer(matches[0]);
-        }
-    };
 
     const draftTotals = useMemo(() => {
         const sub = items.reduce((s, it) => {
@@ -222,38 +155,9 @@ export default function CreditInvoicesPage() {
             const validItems = items.filter((i) => i.productId && +i.quantity > 0);
             if (validItems.length === 0) throw new Error('Add at least one valid product');
 
-            let finalCustomerId = customerId;
-            if (!finalCustomerId) {
-                const name = customerNameInput.trim();
-                const phone = customerPhoneInput.trim();
-                if (!isCompletePhone(phone)) throw new Error(phone ? PHONE_ERROR : 'Enter the customer phone number');
-
-                // Ask the server too: the list on this page holds only the latest customers
-                const found = await customersApi.list({ status: 'active', search: phoneKey(phone), limit: 20 });
-                const matches = [...new Map([...customers, ...(found.data || [])].map((c) => [c._id, c])).values()]
-                    .filter((c) => customerHasPhone(c, phone));
-                const matched = matches.length > 1
-                    ? matches.find((c) => c.displayName?.toLowerCase() === name.toLowerCase())
-                    : matches[0];
-                if (matches.length > 1 && !matched) {
-                    throw new Error('More than one customer has this number. Please choose one from the list.');
-                }
-
-                if (matched) {
-                    finalCustomerId = matched._id;
-                } else {
-                    const autoName = name || `Customer (${phone})`;
-                    const createdCust = await customersApi.create({
-                        displayName: autoName,
-                        primaryContact: { name: autoName, phone },
-                        customerType: 'individual',
-                        paymentTerms: { type: 'credit', creditDays: +creditDays || 30 },
-                        creditLimit: 1000000,
-                        status: 'active',
-                    });
-                    finalCustomerId = createdCust.data._id;
-                }
-            }
+            const finalCustomerId = await picker.resolve({
+                paymentTerms: { type: 'credit', creditDays: +creditDays || 30 },
+            });
 
             const due = new Date();
             due.setDate(due.getDate() + (+creditDays || 30));
@@ -266,7 +170,7 @@ export default function CreditInvoicesPage() {
                 otherCharges: +otherCharges || 0,
                 notes: notes.trim() || undefined,
                 sendSms: true,
-                smsPhone: customerPhoneInput.trim() || undefined,
+                smsPhone: picker.phone || undefined,
                 frontendBaseUrl: window.location.origin,
                 items: validItems.map((i) => ({
                     productId: i.productId,
@@ -294,7 +198,7 @@ export default function CreditInvoicesPage() {
                     amount: initAmt,
                     method: initialMethod,
                     sendSms: true,
-                    smsPhone: customerPhoneInput.trim() || undefined,
+                    smsPhone: picker.phone || undefined,
                     frontendBaseUrl: window.location.origin,
                     allocations: [
                         {
@@ -393,9 +297,7 @@ export default function CreditInvoicesPage() {
     });
 
     const resetCreateForm = () => {
-        setCustomerId('');
-        setCustomerNameInput('');
-        setCustomerPhoneInput('');
+        picker.clear();
         setCreditDays(30);
         setNotes('');
         setOtherCharges('');
@@ -611,52 +513,9 @@ export default function CreditInvoicesPage() {
                             <UserPlus size={14} className="text-indigo-600" /> Customer (New Numbers Are Saved Automatically)
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div className="relative">
-                                <label htmlFor="credit-customer-phone" className="block text-xs font-medium text-gray-700 mb-1">Phone Number *</label>
-                                <input
-                                    id="credit-customer-phone"
-                                    type="tel"
-                                    autoFocus
-                                    autoComplete="off"
-                                    placeholder="07X XXX XXXX"
-                                    value={customerPhoneInput}
-                                    onChange={(e) => handlePhoneChange(toPhoneInput(e.target.value))}
-                                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
-                                {phoneSuggestions.length > 0 && (
-                                    <CustomerSuggestions customers={phoneSuggestions} onSelect={selectCustomer} />
-                                )}
-                            </div>
-                            <div className="relative">
-                                <label htmlFor="credit-customer-name" className="block text-xs font-medium text-gray-700 mb-1">Customer Name (Optional)</label>
-                                <input
-                                    id="credit-customer-name"
-                                    type="text"
-                                    autoComplete="off"
-                                    placeholder="Type customer name..."
-                                    value={customerNameInput}
-                                    onChange={(e) => {
-                                        setCustomerNameInput(e.target.value);
-                                        setCustomerId('');
-                                    }}
-                                    className="w-full pl-3 pr-8 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
-                                {(customerId || customerNameInput) && (
-                                    <button
-                                        type="button"
-                                        onClick={clearCustomer}
-                                        aria-label="Clear customer"
-                                        className="absolute right-2 top-[30px] text-gray-400 hover:text-gray-600"
-                                    >
-                                        <X size={14} />
-                                    </button>
-                                )}
-                                {phoneSuggestions.length === 0 && nameSuggestions.length > 0 && (
-                                    <CustomerSuggestions customers={nameSuggestions} onSelect={selectCustomer} />
-                                )}
-                            </div>
+                            <div className="sm:col-span-2"><CustomerPicker picker={picker} autoFocus /></div>
                             <div>
-                                <label className="block text-xs font-medium text-gray-700 mb-1">Credit Days</label>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Credit Days</label>
                                 <input
                                     type="number"
                                     min="1"
