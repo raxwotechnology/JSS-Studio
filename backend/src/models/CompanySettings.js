@@ -11,6 +11,7 @@ const companySettingsSchema = new mongoose.Schema({
     logoUrl: { type: String, default: '' },
     tagline: { type: String, default: 'HARDWARE & WHOLESALE MANAGEMENT', trim: true },
     systemSubtitle: { type: String, default: 'Smart hardware inventory, POS, and financial management.', trim: true },
+    loginTitle: { type: String, default: '', trim: true, maxlength: 60 }, // empty: "<company name> – Photography Studio"
     smsEnabled: { type: Boolean, default: true },
     smsBaseUrl: { type: String, default: 'https://smslenz.lk/api', trim: true },
     smsUserId: { type: String, default: '', trim: true, select: false },

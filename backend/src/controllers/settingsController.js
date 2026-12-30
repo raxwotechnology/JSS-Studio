@@ -34,7 +34,7 @@ export const updateCompanySettings = asyncHandler(async (req, res) => {
 
     const {
         companyName, address, phone, email, website, taxRegistrationNumber, receiptFooterMessage,
-        logoUrl, tagline, systemSubtitle,
+        logoUrl, tagline, systemSubtitle, loginTitle,
         letterhead, docColors, documents, formatting, signatures, map,
     } = req.body;
 
@@ -48,6 +48,7 @@ export const updateCompanySettings = asyncHandler(async (req, res) => {
     if (logoUrl !== undefined) settings.logoUrl = logoUrl;
     if (tagline !== undefined) settings.tagline = tagline;
     if (systemSubtitle !== undefined) settings.systemSubtitle = systemSubtitle;
+    if (loginTitle !== undefined) settings.loginTitle = loginTitle;
 
     if (letterhead && typeof letterhead === 'object') {
         settings.letterhead = { ...(settings.letterhead?.toObject?.() || settings.letterhead || {}), ...letterhead };

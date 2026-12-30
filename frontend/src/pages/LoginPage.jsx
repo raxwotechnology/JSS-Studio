@@ -11,7 +11,7 @@ import {
     ArrowLeft,
     KeyRound,
     Receipt,
-    Images,
+    Boxes,
     ShieldCheck
 } from 'lucide-react';
 
@@ -20,17 +20,20 @@ import { useAuthStore } from '../store/authStore';
 import { useCompanySettings } from '../features/settings/useSettings';
 import defaultLogo from '../images/logo.jpg';
 import asipbookLogo from '../images/asipbook-logo-light.png';
-import studioPhoto from '../images/login-studio.jpg'; // CC0, rawpixel.com/image/3286852
+import loginBackground from '../images/login-background.svg';
 
 const FEATURES = [
     { icon: Receipt, text: 'Fast billing & POS for every order.' },
-    { icon: Images, text: 'Photo orders, stock & customers in one place.' },
+    { icon: Boxes, text: 'Orders, stock & customers in one place.' },
     { icon: ShieldCheck, text: 'Secure account & easy payment tracking.' },
 ];
 
 const Copyright = ({ className }) => (
     <p className={className}>
-        © 2027 Asipbook. A Product of <strong>Raxwo (Pvt) Ltd</strong>. All rights reserved.
+        © 2027 Asipbook. A Product of{' '}
+        <a href="https://raxwo.lk/" target="_blank" rel="noopener noreferrer" className="font-bold hover:underline">
+            Raxwo (Pvt) Ltd
+        </a>. All rights reserved.
     </p>
 );
 
@@ -174,16 +177,16 @@ export default function LoginPage() {
 
     return (
         <div className="min-h-screen w-full bg-white text-gray-800 flex flex-col lg:flex-row selection:bg-purple-500 selection:text-white">
-            {/* ── LEFT PHOTO PANEL (a short banner on phones) ── */}
+            {/* ── LEFT BRAND PANEL (a short banner on phones) ── */}
             <div
-                className="relative lg:w-[55%] flex flex-col justify-between gap-6 p-6 sm:p-8 lg:p-12 bg-gray-900 bg-cover bg-center text-white"
-                style={{ backgroundImage: `linear-gradient(to right, rgba(10,8,20,.88), rgba(10,8,20,.5)), url(${studioPhoto})` }}
+                className="relative lg:w-[55%] flex flex-col justify-between gap-6 p-6 sm:p-8 lg:p-12 bg-[#1c1046] bg-cover bg-bottom lg:bg-right text-white"
+                style={{ backgroundImage: `url("${loginBackground}")` }}
             >
-                <img src={asipbookLogo} alt="Asipbook Business Management System" className="w-48 sm:w-56 lg:w-72" />
+                <img src={asipbookLogo} alt="Asipbook Business Management System" className="w-36 sm:w-44 lg:w-56" />
 
                 <div>
-                    <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold tracking-tight">
-                        {companyName} – Photography Studio
+                    <h1 className="text-lg sm:text-2xl lg:text-[28px] font-bold tracking-tight max-w-[455px] break-words">
+                        {companySettings.loginTitle || `${companyName} – Photography Studio`}
                     </h1>
                     <ul className="hidden sm:block mt-6 space-y-4">
                         {FEATURES.map((f) => (
