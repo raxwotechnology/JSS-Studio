@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
+// Closes only with the X or the form's own buttons. A click outside or the Esc key
+// must not close it, so nothing typed is lost by accident.
 export default function Modal({ isOpen, onClose, title, children, size = 'md' }) {
     useEffect(() => {
         if (isOpen) {
@@ -13,16 +15,6 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
             document.body.style.overflow = 'unset';
         };
     }, [isOpen]);
-
-    useEffect(() => {
-        const handleEsc = (e) => {
-            if (e.key === 'Escape') onClose();
-        };
-        if (isOpen) {
-            window.addEventListener('keydown', handleEsc);
-            return () => window.removeEventListener('keydown', handleEsc);
-        }
-    }, [isOpen, onClose]);
 
     if (!isOpen) return null;
 
@@ -37,17 +29,17 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
     return createPortal(
         <div
             className="fixed inset-0 z-50 m-0 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1px]"
-            onClick={onClose}
+            onClick={(e) => e.stopPropagation()}
         >
             <div
                 className={`bg-white rounded-xl shadow-xl w-full ${sizes[size]} max-h-[92vh] flex flex-col overflow-hidden`}
-                onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 shrink-0">
                     <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
                     <button
                         type="button"
+                        aria-label="Close"
                         onClick={onClose}
                         className="text-gray-400 hover:text-gray-600 transition p-1 rounded hover:bg-gray-100"
                     >

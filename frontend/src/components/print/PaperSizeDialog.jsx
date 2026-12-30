@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import Button from '../ui/Button';
@@ -21,17 +21,6 @@ function Dialog({ request }) {
     const [orientation, setOrientation] = useState(request.orientation);
     const roll = isRoll(getPaper(paper));
 
-    useEffect(() => {
-        // Runs before other Escape handlers, so a window underneath this one stays open
-        const handleEsc = (e) => {
-            if (e.key !== 'Escape') return;
-            e.stopPropagation();
-            finish(null);
-        };
-        window.addEventListener('keydown', handleEsc, true);
-        return () => window.removeEventListener('keydown', handleEsc, true);
-    }, [finish]);
-
     const handleSubmit = (e) => {
         e.preventDefault();
         rememberPaper(kind, paper);
@@ -41,14 +30,13 @@ function Dialog({ request }) {
     return createPortal(
         <div
             className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50"
-            onClick={() => finish(null)}
+            onClick={(e) => e.stopPropagation()}
         >
             <form
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="paper-dialog-title"
                 className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[92vh] overflow-y-auto"
-                onClick={(e) => e.stopPropagation()}
                 onSubmit={handleSubmit}
             >
                 <h2 id="paper-dialog-title" className="px-6 py-4 border-b border-gray-200 text-lg font-semibold text-gray-900">
