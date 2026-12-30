@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import { useCompanySettings } from '../../features/settings/useSettings';
 import defaultLogo from '../../images/logo.jpg';
 import PackageContents from './PackageContents';
+import { SYSTEM_CONTACT } from '../../utils/systemContact';
 
 const fmt = (n) => new Intl.NumberFormat('en-LK', {
     style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -245,6 +246,7 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
                 {balanceDue > 0 && (
                     <p className="mt-1">Please make payment by <strong>{formatDate(invoice.dueDate)}</strong>.</p>
                 )}
+                <p className="mt-1">{SYSTEM_CONTACT}</p>
             </div>
         </div>
     );

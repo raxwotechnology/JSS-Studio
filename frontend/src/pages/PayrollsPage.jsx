@@ -28,6 +28,7 @@ import { payrollApi } from '../features/hr/hrApi';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { exportReportToPdf } from '../utils/reportExport';
 import { choosePaperAndPrint } from '../utils/printElement';
+import { SYSTEM_CONTACT } from '../utils/systemContact';
 
 const months = [
     { value: 1, label: 'January' }, { value: 2, label: 'February' }, { value: 3, label: 'March' },
@@ -1217,6 +1218,7 @@ export default function PayrollsPage() {
                                     </div>
                                     <p className="text-2xl font-bold tabular-nums text-primary-700">{fmt(calc.netPay)}</p>
                                 </div>
+                                <p className="text-xs text-gray-500 text-center">{SYSTEM_CONTACT}</p>
                             </div>
 
                             <div className="flex flex-wrap justify-end gap-2 px-6 py-4 border-t bg-gray-50">

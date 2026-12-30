@@ -4,6 +4,7 @@ import autoTable from 'jspdf-autotable';
 import brandLogoUrl from '../images/logo.jpg';
 import { choosePaper } from '../store/paperDialogStore';
 import { getPaper } from './paperSizes';
+import { SYSTEM_CONTACT } from './systemContact';
 
 // JSS Studio Brand Palette for reports
 const BRAND = {
@@ -370,7 +371,7 @@ export const exportReportToExcel = async ({
             };
         }
         const footerCell = footerRow.getCell(1);
-        footerCell.value = `Total Records: ${rows.length}`;
+        footerCell.value = `Total Records: ${rows.length}   •   ${SYSTEM_CONTACT}`;
         footerCell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF334155' } };
         footerCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
 
@@ -718,7 +719,7 @@ export const exportReportToPdf = async ({
             margin + compLabelW + 2.5 * k,
             pageHeight - 7 * k
         );
-        doc.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 7 * k, { align: 'right' });
+        doc.text(`${SYSTEM_CONTACT}  •  Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 7 * k, { align: 'right' });
     }
 
     doc.save(`${filename}_${new Date().toISOString().slice(0, 10)}.pdf`);

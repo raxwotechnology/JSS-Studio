@@ -9,6 +9,7 @@ import { usePayslip } from '../features/hr/useHr';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { exportReportToPdf } from '../utils/reportExport';
 import { choosePaperAndPrint } from '../utils/printElement';
+import { SYSTEM_CONTACT } from '../utils/systemContact';
 
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
@@ -180,6 +181,7 @@ export default function PayslipDetailPage() {
 
                 <p className="text-xs text-gray-500 mt-6 text-center">
                     This is a computer-generated payslip and does not require a signature.
+                    <span className="block mt-1">{SYSTEM_CONTACT}</span>
                 </p>
                 </div>
             </Card>
