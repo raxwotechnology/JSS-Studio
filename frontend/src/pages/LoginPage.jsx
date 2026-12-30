@@ -20,7 +20,6 @@ import { useAuthStore } from '../store/authStore';
 import { useCompanySettings } from '../features/settings/useSettings';
 import defaultLogo from '../images/logo.jpg';
 import asipbookLogo from '../images/asipbook-logo-light.png';
-import loginBackground from '../images/login-background.svg';
 
 const FEATURES = [
     { icon: Receipt, text: 'Fast billing & POS for every order.' },
@@ -35,6 +34,38 @@ const Copyright = ({ className }) => (
             Raxwo (Pvt) Ltd
         </a>. All rights reserved.
     </p>
+);
+
+// A printed bill with no words on it, so it suits any business
+const BillArtwork = () => (
+    <svg
+        viewBox="0 0 300 560"
+        aria-hidden="true"
+        className="hidden xl:block absolute top-1/2 -translate-y-1/2 -right-24 min-[1360px]:-right-16 2xl:right-2 min-[1800px]:right-20 w-[280px] min-[1800px]:w-[330px] rotate-6"
+    >
+        <path
+            d={`M0 0H300V545${Array.from({ length: 15 }, (_, i) => `L${290 - i * 20} 558L${280 - i * 20} 545`).join('')}Z`}
+            fill="#F8FAFC"
+        />
+        <circle cx="150" cy="54" r="22" fill="#0F2744" />
+        <rect x="95" y="90" width="110" height="9" rx="2" fill="#0F2744" />
+        <rect x="115" y="107" width="70" height="6" rx="2" fill="#B6C2D1" />
+        <path d="M28 138H272M28 356H272" stroke="#94A3B8" strokeWidth="2" strokeDasharray="6 5" />
+        {[[120, 48], [92, 40], [138, 54], [76, 44], [108, 36]].map(([name, price], i) => (
+            <g key={name}>
+                <rect x="28" y={164 + i * 38} width={name} height="8" rx="2" fill="#475569" />
+                <rect x={272 - price} y={164 + i * 38} width={price} height="8" rx="2" fill="#475569" />
+            </g>
+        ))}
+        <rect x="28" y="380" width="244" height="46" rx="4" fill="#EA6A12" />
+        <rect x="42" y="398" width="58" height="10" rx="2" fill="#fff" />
+        <rect x="172" y="396" width="86" height="14" rx="2" fill="#fff" />
+        <path
+            d="M70 456v52M78 456v52M91 456v52M99 456v52M112 456v52M125 456v52M133 456v52M146 456v52M159 456v52M167 456v52M180 456v52M193 456v52M201 456v52M214 456v52M227 456v52"
+            stroke="#0F2744"
+            strokeWidth="4"
+        />
+    </svg>
 );
 
 export default function LoginPage() {
@@ -176,37 +207,33 @@ export default function LoginPage() {
     const companyDomain = companyName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company';
 
     return (
-        <div className="min-h-screen w-full bg-white text-gray-800 flex flex-col lg:flex-row selection:bg-purple-500 selection:text-white">
+        <div className="min-h-screen w-full bg-[#F4F7FB] text-gray-800 flex flex-col lg:flex-row selection:bg-primary-600 selection:text-white">
             {/* ── LEFT BRAND PANEL (a short banner on phones) ── */}
-            <div
-                className="relative lg:w-[55%] flex flex-col justify-between gap-6 p-6 sm:p-8 lg:p-12 bg-[#1c1046] bg-cover bg-bottom lg:bg-right text-white"
-                style={{ backgroundImage: `url("${loginBackground}")` }}
-            >
-                <img src={asipbookLogo} alt="Asipbook Business Management System" className="w-36 sm:w-44 lg:w-56" />
+            <div className="relative overflow-hidden lg:w-[55%] flex flex-col p-6 sm:p-8 lg:p-12 min-[1800px]:pl-20 bg-[#0F2744] text-white">
+                <BillArtwork />
 
-                <div>
-                    <h1 className="text-lg sm:text-2xl lg:text-[28px] font-bold tracking-tight max-w-[455px] break-words">
+                <div className="relative my-auto max-w-[460px]">
+                    <img src={asipbookLogo} alt="Asipbook Business Management System" className="w-36 sm:w-44 lg:w-52" />
+                    <h1 className="mt-5 lg:mt-8 text-xl sm:text-2xl lg:text-[28px] text-balance font-bold tracking-tight leading-tight break-words">
                         {companySettings.loginTitle || `${companyName} – Photography Studio`}
                     </h1>
-                    <ul className="hidden sm:block mt-6 space-y-4">
+                    <ul className="hidden sm:block mt-6 lg:mt-8 space-y-4">
                         {FEATURES.map((f) => (
-                            <li key={f.text} className="flex items-center gap-4 text-sm lg:text-base font-medium">
-                                <span className="w-10 h-10 flex-shrink-0 rounded-xl bg-white/10 border border-white/25 flex items-center justify-center">
-                                    <f.icon size={19} strokeWidth={1.8} />
-                                </span>
+                            <li key={f.text} className="flex items-center gap-3.5 text-sm lg:text-base text-slate-200">
+                                <f.icon size={20} strokeWidth={1.8} className="flex-shrink-0 text-[#F59A56]" />
                                 {f.text}
                             </li>
                         ))}
                     </ul>
                 </div>
 
-                <Copyright className="hidden lg:block text-xs text-white/80" />
+                <Copyright className="relative hidden lg:block text-xs text-slate-300" />
             </div>
 
             <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-8">
                 {/* ── RIGHT AUTH CARD COLUMN (Sign In Only) ── */}
                 <div className="w-full max-w-md my-auto">
-                    <div className="bg-white/95 backdrop-blur-xl rounded-2xl md:rounded-3xl border border-purple-100/80 shadow-[0_15px_40px_rgba(147,51,234,0.06)] p-6 md:p-9 transition-all">
+                    <div className="bg-white rounded-2xl border border-[#DCE4EE] shadow-sm p-6 md:p-9">
                         
                         {/* Title and Subtitle */}
                         <div className="mb-6">
@@ -241,7 +268,7 @@ export default function LoginPage() {
                                         value={formData.email}
                                         onChange={handleChange}
                                         placeholder={`admin@${companyDomain}.com`}
-                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-normal focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-400"
+                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-normal focus:outline-none focus:ring-2 focus:ring-primary-500/25 focus:border-primary-600 transition text-gray-900 placeholder-gray-500"
                                     />
                                 </div>
                             </div>
@@ -257,7 +284,7 @@ export default function LoginPage() {
                                             setResetEmail(formData.email || '');
                                             setView('forgot');
                                         }}
-                                        className="text-xs font-medium text-purple-600 hover:text-purple-800 hover:underline transition"
+                                        className="text-xs font-medium text-primary-700 hover:text-primary-900 hover:underline transition"
                                     >
                                         Forgot password?
                                     </button>
@@ -273,7 +300,7 @@ export default function LoginPage() {
                                         value={formData.password}
                                         onChange={handleChange}
                                         placeholder="Enter your password"
-                                        className="w-full pl-10 pr-10 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-normal focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-400"
+                                        className="w-full pl-10 pr-10 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-normal focus:outline-none focus:ring-2 focus:ring-primary-500/25 focus:border-primary-600 transition text-gray-900 placeholder-gray-500"
                                     />
                                     <button
                                         type="button"
@@ -288,7 +315,7 @@ export default function LoginPage() {
                             <button
                                 type="submit"
                                 disabled={loginMutation.isPending}
-                                className="w-full mt-2 py-3 px-6 rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600 text-white font-medium text-sm shadow-md shadow-purple-500/20 hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                className="w-full mt-2 py-3 px-6 rounded-xl bg-[#0F2744] text-white font-semibold text-sm hover:bg-[#1B3D66] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-600 active:scale-[0.99] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                             >
                                 {loginMutation.isPending ? (
                                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -301,7 +328,7 @@ export default function LoginPage() {
                             </button>
 
                             <div className="pt-2 text-center">
-                                <p className="text-xs text-gray-400 font-normal">
+                                <p className="text-xs text-gray-500 font-normal">
                                     Protected system • Contact administrator for account access
                                 </p>
                             </div>
@@ -325,10 +352,10 @@ export default function LoginPage() {
                                         value={resetEmail}
                                         onChange={(e) => setResetEmail(e.target.value)}
                                         placeholder={`admin@${companyDomain}.com`}
-                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-normal focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-400"
+                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-normal focus:outline-none focus:ring-2 focus:ring-primary-500/25 focus:border-primary-600 transition text-gray-900 placeholder-gray-500"
                                     />
                                 </div>
-                                <p className="text-[11px] text-gray-400 mt-1.5">
+                                <p className="text-[11px] text-gray-500 mt-1.5">
                                     The 6-digit code will be sent to the recovery email configured in Settings.
                                 </p>
                             </div>
@@ -336,7 +363,7 @@ export default function LoginPage() {
                             <button
                                 type="submit"
                                 disabled={forgotMutation.isPending}
-                                className="w-full py-3 px-6 rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600 text-white font-medium text-sm shadow-md shadow-purple-500/20 hover:opacity-95 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                className="w-full py-3 px-6 rounded-xl bg-[#0F2744] text-white font-semibold text-sm hover:bg-[#1B3D66] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-600 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                             >
                                 {forgotMutation.isPending ? (
                                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -383,7 +410,7 @@ export default function LoginPage() {
                                         value={resetCode}
                                         onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                         placeholder="123456"
-                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-mono tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-300"
+                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-mono tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-primary-500/25 focus:border-primary-600 transition text-gray-900 placeholder-gray-300"
                                     />
                                 </div>
                             </div>
@@ -403,7 +430,7 @@ export default function LoginPage() {
                                         value={newPassword}
                                         onChange={(e) => setNewPassword(e.target.value)}
                                         placeholder="Min. 8 characters"
-                                        className="w-full pl-10 pr-10 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-400"
+                                        className="w-full pl-10 pr-10 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/25 focus:border-primary-600 transition text-gray-900 placeholder-gray-500"
                                     />
                                     <button
                                         type="button"
@@ -430,7 +457,7 @@ export default function LoginPage() {
                                         value={confirmNewPassword}
                                         onChange={(e) => setConfirmNewPassword(e.target.value)}
                                         placeholder="Re-enter new password"
-                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/25 focus:border-purple-500 transition text-gray-900 placeholder-gray-400"
+                                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/25 focus:border-primary-600 transition text-gray-900 placeholder-gray-500"
                                     />
                                 </div>
                             </div>
@@ -438,7 +465,7 @@ export default function LoginPage() {
                             <button
                                 type="submit"
                                 disabled={resetMutation.isPending}
-                                className="w-full py-3 px-6 rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600 text-white font-medium text-sm shadow-md shadow-purple-500/20 hover:opacity-95 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                className="w-full py-3 px-6 rounded-xl bg-[#0F2744] text-white font-semibold text-sm hover:bg-[#1B3D66] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-600 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                             >
                                 {resetMutation.isPending ? (
                                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -462,7 +489,7 @@ export default function LoginPage() {
                                     type="button"
                                     disabled={forgotMutation.isPending}
                                     onClick={() => forgotMutation.mutate(resetEmail.trim())}
-                                    className="font-medium text-purple-600 hover:text-purple-800 hover:underline disabled:opacity-50"
+                                    className="font-medium text-primary-700 hover:text-primary-900 hover:underline disabled:opacity-50"
                                 >
                                     Resend Code
                                 </button>
