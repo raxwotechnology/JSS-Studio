@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
     Eye, Plus, Search, Edit, Trash2, Package,
-    FileSpreadsheet, FileText, Upload, Edit3, X,
+    FileSpreadsheet, FileText, Upload, Edit3, X, Gift,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -16,6 +16,8 @@ import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import ProductFormModal from '../features/products/ProductFormModal';
+import PackageFormModal from '../features/products/PackageFormModal';
+import { isPackage, packageParts } from '../features/products/packages';
 import ProductImportModal from '../features/products/ProductImportModal';
 import ProductBulkEditModal from '../features/products/ProductBulkEditModal';
 import { useProducts, useCategories, useBrands, useDeleteProduct } from '../features/products/useProducts';
@@ -42,6 +44,7 @@ export default function ProductsPage() {
         brandId: '',
         supplierId: '',
         status: '',
+        type: '',
         page: 1,
         limit: 10,
     });
@@ -54,6 +57,7 @@ export default function ProductsPage() {
     const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
     const [bulkEditProducts, setBulkEditProducts] = useState([]);
     const [selectedIds, setSelectedIds] = useState([]);
+    const [packageForm, setPackageForm] = useState(null); // { product, initialIds, readOnly }
 
     const { data, isLoading, isFetching } = useProducts(filters);
     const { data: categoriesData } = useCategories();
@@ -80,7 +84,7 @@ export default function ProductsPage() {
     }));
 
     const hasActiveFilters = Boolean(
-        filters.search || filters.categoryId || filters.brandId || filters.supplierId || filters.status
+        filters.search || filters.categoryId || filters.brandId || filters.supplierId || filters.status || filters.type
     );
 
     const activeOnPage = products.filter((p) => p.status === 'active').length;
@@ -170,7 +174,21 @@ export default function ProductsPage() {
             label: 'Product',
             render: (row) => (
                 <div>
-                    <p className="font-medium text-gray-900">{row.name}</p>
+                    {isPackage(row) ? (
+                        <>
+                            <p className="font-bold text-[#0F2744] flex flex-wrap items-center gap-1.5">
+                                {row.name}
+                                <span className="inline-flex items-center gap-1 rounded bg-amber-300 text-[#0F2744] text-[10px] font-extrabold uppercase px-1.5 py-0.5">
+                                    <Gift size={10} /> Package
+                                </span>
+                            </p>
+                            <p className="text-xs text-gray-500">
+                                {packageParts(row).map((p) => `${p.quantity} × ${p.name}`).join(', ')}
+                            </p>
+                        </>
+                    ) : (
+                        <p className="font-medium text-gray-900">{row.name}</p>
+                    )}
                     {row.sku && <p className="text-xs text-gray-500">SKU: {row.sku}</p>}
                 </div>
             ),
@@ -244,12 +262,11 @@ export default function ProductsPage() {
                 <div className="flex gap-1">
                     {canManage && (
                         <>
-                            <button onClick={(e) => { e.stopPropagation(); setEditingProduct(row); setIsView(true); setIsFormOpen(true); }} className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="View"><Eye size={16} /></button>
+                            <button onClick={(e) => { e.stopPropagation(); openProduct(row, true); }} className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="View"><Eye size={16} /></button>
                             <button
                                 onClick={(e) => {
                                     e.stopPropagation();
-                                    setEditingProduct(row);
-                                    setIsFormOpen(true);
+                                    openProduct(row);
                                 }}
                                 className="p-1.5 text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded transition"
                                 title="Edit"
@@ -279,6 +296,16 @@ export default function ProductsPage() {
         setDeletingProduct(null);
     };
 
+    const openProduct = (row, view = false) => {
+        if (isPackage(row)) {
+            setPackageForm({ product: row, readOnly: view });
+            return;
+        }
+        setEditingProduct(row);
+        setIsView(view);
+        setIsFormOpen(true);
+    };
+
     const handleClose = () => {
         setIsFormOpen(false);
         setEditingProduct(null); setIsView(false);
@@ -293,6 +320,7 @@ export default function ProductsPage() {
                 brandId: filters.brandId || undefined,
                 supplierId: filters.supplierId || undefined,
                 status: filters.status || undefined,
+                type: filters.type || undefined,
                 page: 1,
                 limit: 10000,
             });
@@ -440,10 +468,19 @@ export default function ProductsPage() {
                             <FileText size={16} className="mr-1.5" /> Export PDF
                         </Button>
                         {canManage && (
-                            <Button variant="primary" onClick={() => setIsFormOpen(true)}>
-                                <Plus size={16} className="mr-1.5" />
-                                Add Product
-                            </Button>
+                            <>
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setPackageForm({ initialIds: selectedIds })}
+                                    className="!border-amber-400 !bg-amber-300 !text-[#0F2744] font-bold hover:!bg-amber-400"
+                                >
+                                    <Gift size={16} className="mr-1.5" /> Create Package
+                                </Button>
+                                <Button variant="primary" onClick={() => setIsFormOpen(true)}>
+                                    <Plus size={16} className="mr-1.5" />
+                                    Add Product
+                                </Button>
+                            </>
                         )}
                     </div>
                 }
@@ -529,6 +566,15 @@ export default function ProductsPage() {
                             onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
                         />
                     </div>
+                    <div className="w-40">
+                        <Select
+                            placeholder="All Types"
+                            selectClassName="text-[13px] py-2 h-[40px]"
+                            options={[{ value: 'bundle', label: 'Packages only' }]}
+                            value={filters.type}
+                            onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value, page: 1 }))}
+                        />
+                    </div>
                     {hasActiveFilters && (
                         <Button
                             variant="outline"
@@ -541,6 +587,7 @@ export default function ProductsPage() {
                                     brandId: '',
                                     supplierId: '',
                                     status: '',
+                                    type: '',
                                     page: 1,
                                 }))
                             }
@@ -564,6 +611,14 @@ export default function ProductsPage() {
                                 className="bg-[#0F2744] hover:bg-[#16365e] text-white"
                             >
                                 <Edit3 size={14} className="mr-1" /> Bulk Edit Selected
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setPackageForm({ initialIds: selectedIds })}
+                                className="!border-amber-400 !bg-amber-300 !text-[#0F2744] font-bold hover:!bg-amber-400"
+                            >
+                                <Gift size={14} className="mr-1" /> Make Package
                             </Button>
                             <Button
                                 size="sm"
@@ -618,6 +673,15 @@ export default function ProductsPage() {
                 isOpen={isFormOpen}
                 onClose={handleClose}
                 product={editingProduct}
+            />
+
+            <PackageFormModal
+                isOpen={!!packageForm}
+                onClose={() => setPackageForm(null)}
+                onSaved={() => setSelectedIds([])}
+                product={packageForm?.product}
+                initialIds={packageForm?.initialIds}
+                readOnly={packageForm?.readOnly}
             />
 
             <ProductImportModal

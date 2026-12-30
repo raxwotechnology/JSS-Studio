@@ -6,6 +6,7 @@ import { invoicesApi } from '../features/invoices/invoicesApi';
 import { useCompanySettings } from '../features/settings/useSettings';
 import { choosePaperAndPrint } from '../utils/printElement';
 import defaultLogo from '../images/logo.jpg';
+import PackageContents from '../components/print/PackageContents';
 
 const fmt = (n) =>
     new Intl.NumberFormat('en-LK', {
@@ -185,6 +186,7 @@ export default function PublicBillPage() {
                     return (
                         <div key={idx} style={{ marginBottom: '8px', lineHeight: '1.35' }}>
                             <div style={{ fontWeight: '700' }}>{item.productName}</div>
+                            <PackageContents item={item} />
                             <div style={{ display: 'flex', justifyContent: 'space-between', color: '#444', fontSize: '12px' }}>
                                 <span>
                                     {item.quantity} {item.unitOfMeasure || ''} × {fmt(item.unitPrice)}

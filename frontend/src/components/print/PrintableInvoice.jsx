@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import { useCompanySettings } from '../../features/settings/useSettings';
 import defaultLogo from '../../images/logo.jpg';
+import PackageContents from './PackageContents';
 
 const fmt = (n) => new Intl.NumberFormat('en-LK', {
     style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -133,6 +134,7 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
                                 <td className="p-2 text-sm">{idx + 1}</td>
                                 <td className="p-2 text-sm">
                                     <div className="font-medium">{item.productName}</div>
+                                    <PackageContents item={item} />
                                     {item.productCode && <div className="text-xs text-gray-500 font-mono">{item.productCode}</div>}
                                 </td>
                                 <td className="p-2 text-sm text-right">{item.quantity} {item.unitOfMeasure || ''}</td>

@@ -18,6 +18,7 @@ import CustomerPicker from '../features/customers/CustomerPicker';
 import { useCustomerPicker } from '../features/customers/useCustomerPicker';
 import { productsApi } from '../features/products/productsApi';
 import { stockApi } from '../features/stock/stockApi';
+import { isPackage, sellableQty, stockParts } from '../features/products/packages';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
 import { useCreateSalesOrder, useUpdateSalesOrder, useSalesOrder } from '../features/salesOrders/useSalesOrders';
 import QuickCreateCustomerModal from '../features/customers/QuickCreateCustomerModal';
@@ -126,8 +127,13 @@ export default function SalesOrderFormPage() {
             existing.available = Math.max(0, existing.onHand - existing.reserved);
             map.set(pid, existing);
         });
+        // A package is limited by the stock of the products inside it
+        const free = (id) => map.get(id)?.available || 0;
+        products.filter(isPackage).forEach((p) => {
+            map.set(p._id, { available: sellableQty(stockParts(p), free) });
+        });
         return map;
-    }, [stockItems]);
+    }, [stockItems, products]);
 
     const warehouseOptions = warehouses.map((w) => ({
         value: w._id,

@@ -2,7 +2,7 @@ import asyncHandler from 'express-async-handler';
 import mongoose from 'mongoose';
 import RepairOrder from '../models/RepairOrder.js';
 import Product from '../models/Product.js';
-import { increaseStock } from '../services/stockService.js';
+import { restockReturnedItem } from '../services/packageService.js';
 
 export const createRepair = asyncHandler(async (req, res) => {
     const { productId, quantity, ...rest } = req.body;
@@ -104,11 +104,15 @@ export const completeRepair = asyncHandler(async (req, res) => {
 
                 if (disposition === 'return_to_stock' && returnedToWarehouseId) {
                     const product = await Product.findById(repair.productId).session(session);
-                    const result = await increaseStock({
-                        productId: repair.productId,
+                    const result = await restockReturnedItem({
+                        item: {
+                            productId: repair.productId,
+                            productName: repair.productName,
+                            quantityReturned: repair.quantity,
+                            unitPrice: 0,
+                        },
+                        product,
                         warehouseId: returnedToWarehouseId,
-                        quantity: repair.quantity,
-                        costPerUnit: product?.costs?.averageCost || 0,
                         movementType: 'repair_in',
                         sourceDocument: {
                             type: 'repair_order',

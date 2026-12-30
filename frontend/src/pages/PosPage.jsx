@@ -5,7 +5,7 @@ import {
     Search, Plus, Minus, Trash2, ShoppingCart, Save, X,
     Package, AlertCircle, UserPlus, PackagePlus, CreditCard,
     CheckCircle, ArrowLeft, LayoutGrid, Landmark, Banknote, FileText,
-    Printer, MessageSquare, Phone, RotateCcw, Wallet
+    Printer, MessageSquare, Phone, RotateCcw, Wallet, Gift
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -22,6 +22,7 @@ import { productsApi } from '../features/products/productsApi';
 import { stockApi } from '../features/stock/stockApi';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
 import { useCategories } from '../features/products/useProducts';
+import { isPackage, packageParts, sellableQty, separatePrice, stockParts } from '../features/products/packages';
 import QuantityOfferChips from '../features/products/QuantityOfferChips';
 import { useCreateSalesOrder } from '../features/salesOrders/useSalesOrders';
 import { salesOrdersApi } from '../features/salesOrders/salesOrdersApi';
@@ -405,10 +406,32 @@ export default function PosPage() {
         return map;
     }, [stockItems]);
 
-    // Filter products
+    const freeStock = (productId) => {
+        const stock = stockMap.get(productId);
+        return stock ? Math.max(0, stock.onHand - stock.reserved) : 0;
+    };
+
+    // Most of this line that can be sold. Other lines may use the same products,
+    // e.g. a single frame and a package with that frame inside.
+    const lineLimit = (line, lines) =>
+        sellableQty(line.parts, freeStock, lines.filter((i) => i.productId !== line.productId));
+
+    const hasPackages = products.some(isPackage);
+
+    // The Packages tab already covers a category that holds only packages
+    const categoryTabs = useMemo(() => {
+        const catOf = (p) => p.categoryId?._id || p.categoryId;
+        const packageCats = new Set(products.filter(isPackage).map(catOf));
+        const singleCats = new Set(products.filter((p) => !isPackage(p)).map(catOf));
+        return categories.filter((c) => !packageCats.has(c._id) || singleCats.has(c._id));
+    }, [products, categories]);
+
+    // Filter products, packages first
     const filteredProducts = useMemo(() => {
-        let result = products;
-        if (activeCategory !== 'all') {
+        let result = [...products].sort((a, b) => isPackage(b) - isPackage(a));
+        if (activeCategory === 'packages') {
+            result = result.filter(isPackage);
+        } else if (activeCategory !== 'all') {
             result = result.filter((p) => (p.categoryId?._id || p.categoryId) === activeCategory);
         }
         if (searchQuery) {
@@ -478,15 +501,16 @@ export default function PosPage() {
 
     // Cart actions
     const addToCart = (product, addQty = 1) => {
-        const stock = stockMap.get(product._id);
-        const available = stock ? Math.max(0, stock.onHand - stock.reserved) : 0;
+        const parts = stockParts(product);
+        const limitIn = (lines) => lineLimit({ productId: product._id, parts }, lines);
 
-        if (available <= 0) {
+        if (sellableQty(parts, freeStock) <= 0) {
             toast.error(`${product.name} is out of stock at this warehouse`);
             return;
         }
 
         setCart((prev) => {
+            const available = limitIn(prev);
             const existing = prev.find((i) => i.productId === product._id);
             if (existing) {
                 if (existing.qty + addQty > available) {
@@ -523,7 +547,8 @@ export default function PosPage() {
                 discountAmount: 0,
                 discountType: 'fixed', // 'percent' | 'fixed'
                 discountValue: '',
-                available,
+                parts,
+                contents: isPackage(product) ? packageParts(product) : null,
                 unitOfMeasure: product.unitOfMeasure,
                 tierPricing: product.tierPricing || [],
                 basePrice: product.basePrice,
@@ -683,8 +708,9 @@ export default function PosPage() {
             if (i.productId !== productId) return i;
             const newQty = i.qty + delta;
             if (newQty <= 0) return null;
-            if (newQty > i.available) {
-                toast.error(`Only ${i.available} available`);
+            const available = lineLimit(i, prev);
+            if (delta > 0 && newQty > available) {
+                toast.error(`Only ${available} available`);
                 return i;
             }
             // Recalculate tier price on qty change
@@ -701,8 +727,9 @@ export default function PosPage() {
         setCart((prev) => prev.map((i) => {
             if (i.productId !== productId) return i;
             const newQty = Math.max(0, +qty || 0);
-            if (newQty > i.available) {
-                toast.error(`Only ${i.available} available`);
+            const available = lineLimit(i, prev);
+            if (newQty > available) {
+                toast.error(`Only ${available} available`);
                 return i;
             }
             // Recalculate tier price on qty change
@@ -1275,7 +1302,14 @@ export default function PosPage() {
                                     }`}>
                                 All
                             </button>
-                            {categories.map((c) => (
+                            {hasPackages && (
+                                <button onClick={() => setActiveCategory('packages')}
+                                    className={`px-3 py-1.5 rounded-lg text-sm font-bold whitespace-nowrap flex items-center gap-1.5 ${activeCategory === 'packages' ? 'bg-[#0F2744] text-amber-300' : 'bg-amber-300 text-[#0F2744] hover:bg-amber-400'
+                                        }`}>
+                                    <Gift size={14} /> Packages
+                                </button>
+                            )}
+                            {categoryTabs.map((c) => (
                                 <button key={c._id} onClick={() => setActiveCategory(c._id)}
                                     className={`px-3 py-1.5 rounded-lg text-sm whitespace-nowrap ${activeCategory === c._id ? 'bg-primary-600 text-white' : 'bg-white border hover:bg-gray-100'
                                         }`}>
@@ -1577,8 +1611,9 @@ export default function PosPage() {
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5 items-stretch">
                                 {filteredProducts.map((p) => {
-                                    const stock = stockMap.get(p._id);
-                                    const available = stock ? Math.max(0, stock.onHand - stock.reserved) : 0;
+                                    const pkg = isPackage(p);
+                                    const available = sellableQty(stockParts(p), freeStock);
+                                    const saving = pkg ? separatePrice(p) - p.basePrice : 0;
                                     const inCart = cart.find((i) => i.productId === p._id)?.qty || 0;
                                     const inReturn = returnItems.find((i) => String(i.productId) === String(p._id))?.qty || 0;
                                     const outOfStock = posMode === 'sale' && available <= 0;
@@ -1591,17 +1626,26 @@ export default function PosPage() {
                                                 : posMode === 'return'
                                                 ? 'hover:shadow-md active:scale-[0.98] hover:border-orange-300 focus-within:ring-2 focus-within:ring-orange-200'
                                                 : 'hover:shadow-md active:scale-[0.98] hover:border-primary-300 focus-within:ring-2 focus-within:ring-primary-200'
-                                                } ${inReturn > 0 ? 'border-orange-500 bg-orange-50/40 ring-1 ring-inset ring-orange-500' : inCart > 0 ? 'border-primary-500 bg-primary-50/40 ring-1 ring-inset ring-primary-500' : 'border-gray-200'}`}>
+                                                } ${inReturn > 0 ? 'border-orange-500 bg-orange-50/40 ring-1 ring-inset ring-orange-500' : inCart > 0 ? 'border-primary-500 bg-primary-50/40 ring-1 ring-inset ring-primary-500' : pkg ? 'border-[#0F2744] shadow-md' : 'border-gray-200'}`}>
                                         <button
                                             type="button"
                                             onClick={() => (posMode === 'return' ? addToReturnCart(p) : addToCart(p))}
                                             disabled={outOfStock}
                                             className="flex-1 w-full min-w-0 text-left p-3.5 flex flex-col justify-between min-h-[108px] focus:outline-none disabled:cursor-not-allowed">
-                                            <div className="flex items-start justify-between gap-2 w-full">
+                                            <div className={`flex items-start justify-between gap-2 ${pkg ? '-mx-3.5 -mt-3.5 px-3.5 py-3 bg-[#0F2744]' : 'w-full'}`}>
+                                                {pkg ? (
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="inline-flex items-center gap-1 rounded bg-amber-300 text-[#0F2744] text-[10px] font-extrabold uppercase tracking-wide px-1.5 py-0.5">
+                                                            <Gift size={11} /> Package
+                                                        </span>
+                                                        <p className="mt-1.5 text-lg font-extrabold text-white line-clamp-2 leading-tight" title={p.name}>{p.name}</p>
+                                                    </div>
+                                                ) : (
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-sm font-bold text-gray-900 line-clamp-2 leading-snug">{p.name}</p>
                                                     <p className="text-[11px] text-gray-400 font-mono mt-0.5">{p.productCode}</p>
                                                 </div>
+                                                )}
                                                 {(inCart > 0 || inReturn > 0) && (
                                                     <div className="flex flex-col items-end gap-1 shrink-0">
                                                         {inCart > 0 && (
@@ -1617,6 +1661,15 @@ export default function PosPage() {
                                                     </div>
                                                 )}
                                             </div>
+                                            {pkg && (
+                                                <div className="mt-2.5 flex-1 text-xs text-gray-600 leading-relaxed">
+                                                    {packageParts(p).slice(0, 5).map((part, idx) => (
+                                                        <p key={idx} className="truncate"><strong>{part.quantity} ×</strong> {part.name}</p>
+                                                    ))}
+                                                    {p.comboItems.length > 5 && <p>+ {p.comboItems.length - 5} more</p>}
+                                                    {saving > 0 && <p className="mt-1 font-bold text-green-700">Save {fmt(saving)}</p>}
+                                                </div>
+                                            )}
                                             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mt-3 pt-2.5 border-t border-gray-100 w-full min-w-0">
                                                 <p className={`text-sm font-extrabold tabular-nums whitespace-nowrap ${posMode === 'return' ? 'text-orange-600' : 'text-primary-600'}`}>
                                                     {fmt(p.basePrice)}
@@ -1690,6 +1743,7 @@ export default function PosPage() {
                         ) : (
                             <>
                                 {cart.map((item) => {
+                                    const itemLimit = lineLimit(item, cart);
                                     const lineGross = item.qty * item.price;
                                     const dType = item.discountType || 'fixed';
                                     const lineDisc = dType === 'fixed'
@@ -1701,8 +1755,19 @@ export default function PosPage() {
                                             {/* Row 1: Name + Total + Remove */}
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="flex-1 min-w-0">
-                                                    <p className="text-sm font-bold text-gray-900 break-words leading-snug">{item.name}</p>
-                                                    <p className="text-[11px] text-gray-400 font-mono mt-0.5">{item.code}</p>
+                                                    {item.contents && (
+                                                        <span className="inline-flex items-center gap-1 rounded bg-amber-300 text-[#0F2744] text-[10px] font-extrabold uppercase px-1.5 py-0.5 mb-1">
+                                                            <Gift size={10} /> Package
+                                                        </span>
+                                                    )}
+                                                    <p className={`font-bold break-words leading-snug ${item.contents ? 'text-base text-[#0F2744]' : 'text-sm text-gray-900'}`}>{item.name}</p>
+                                                    {item.contents ? (
+                                                        <p className="text-[11px] text-gray-500 mt-0.5">
+                                                            {item.contents.map((part) => `${part.quantity} × ${part.name}`).join(', ')}
+                                                        </p>
+                                                    ) : (
+                                                        <p className="text-[11px] text-gray-400 font-mono mt-0.5">{item.code}</p>
+                                                    )}
                                                 </div>
                                                 <div className="flex items-start gap-2 shrink-0">
                                                     <p className="text-sm font-black text-gray-900 tabular-nums whitespace-nowrap pt-0.5">
@@ -1725,7 +1790,7 @@ export default function PosPage() {
                                                         className="w-7 h-7 flex items-center justify-center hover:bg-white text-gray-600 rounded-md transition-colors">
                                                         <Minus size={14} />
                                                     </button>
-                                                    <input type="number" value={item.qty} min="1" max={item.available}
+                                                    <input type="number" value={item.qty} min="1" max={itemLimit}
                                                         onChange={(e) => setQty(item.productId, e.target.value)}
                                                         className="w-10 text-center text-sm font-bold tabular-nums bg-transparent border-0 focus:ring-0 p-0" />
                                                     <button onClick={() => updateQty(item.productId, 1)}
@@ -1776,7 +1841,7 @@ export default function PosPage() {
                                             <QuantityOfferChips
                                                 tiers={item.tierPricing}
                                                 unit={item.unitOfMeasure}
-                                                available={item.available}
+                                                available={itemLimit}
                                                 activeQty={item.qty}
                                                 onSelect={(qty) => setQty(item.productId, qty)}
                                             />
@@ -1794,7 +1859,7 @@ export default function PosPage() {
                                                     )}
                                                 </span>
                                                 <span className="bg-green-50 text-green-700 font-semibold px-2 py-0.5 rounded-full whitespace-nowrap">
-                                                    {item.available} in stock
+                                                    {itemLimit} in stock
                                                 </span>
                                             </div>
                                         </div>

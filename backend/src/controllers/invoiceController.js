@@ -5,6 +5,8 @@ import Invoice from '../models/Invoice.js';
 import Customer from '../models/Customer.js';
 import SalesOrder from '../models/SalesOrder.js';
 import CompanySettings from '../models/CompanySettings.js';
+import Product from '../models/Product.js';
+import { packageContents } from '../services/packageService.js';
 import { sendInvoiceSms } from '../services/smsService.js';
 
 /**
@@ -107,6 +109,11 @@ export const createInvoice = asyncHandler(async (req, res) => {
     const customer = await Customer.findById(customerId);
     if (!customer) { res.status(404); throw new Error('Customer not found'); }
 
+    // List what is inside each package on the bill
+    const productIds = (items || []).map((i) => i.productId).filter(Boolean);
+    const contents = await packageContents(await Product.find({ _id: { $in: productIds } }));
+    const lineItems = (items || []).map((i) => ({ ...i, packageItems: contents.get(String(i.productId)) }));
+
     // Auto-calc due date if not provided
     let finalDueDate = dueDate;
     const effectiveTermsType = rest.paymentTerms?.type || customer.paymentTerms?.type || 'cod';
@@ -134,7 +141,7 @@ export const createInvoice = asyncHandler(async (req, res) => {
             creditDays: Number(effectiveCreditDays || 0),
         },
         dueDate: finalDueDate,
-        items,
+        items: lineItems,
         ...rest,
         paymentTerms: {
             type: effectiveTermsType,
@@ -201,6 +208,7 @@ export const generateInvoiceFromOrders = async ({
                 productCode: orderItem.productCode,
                 productName: orderItem.productName,
                 description: orderItem.description,
+                packageItems: orderItem.packageItems,
                 quantity: qty,
                 unitOfMeasure: orderItem.unitOfMeasure,
                 unitPrice: orderItem.unitPrice,
@@ -600,6 +608,9 @@ export const getInvoicePrintJson = asyncHandler(async (req, res) => {
     items.forEach((item) => {
         // Product Name (bold)
         addText(item.productName, 1, 0, 0);
+        (item.packageItems || []).forEach((part) => {
+            addText(`  - ${part.quantity} x ${part.productName}`, 0, 0, 4);
+        });
         // Quantity x Price and lineTotal
         const qtyStr = `  ${item.quantity} x ${item.unitPrice.toFixed(2)}`;
         const totalStr = item.lineTotal.toFixed(2);
@@ -694,6 +705,7 @@ export const getPublicInvoiceReceipt = asyncHandler(async (req, res) => {
         items: (invoice.items || []).map((item) => ({
             productCode: item.productCode,
             productName: item.productName,
+            packageItems: item.packageItems,
             quantity: item.quantity,
             unitOfMeasure: item.unitOfMeasure,
             unitPrice: item.unitPrice,

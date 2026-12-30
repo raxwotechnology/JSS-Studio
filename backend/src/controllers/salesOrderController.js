@@ -8,6 +8,7 @@ import {
     decreaseStock, increaseStock,
 } from '../services/stockService.js';
 import StockItem from '../models/StockItem.js';
+import { packageContents, restockReturnedItem, stockLines } from '../services/packageService.js';
 import { generateInvoiceFromOrders, updateCustomerBalance } from './invoiceController.js';
 import { sendInvoiceSms } from '../services/smsService.js';
 import { runTransaction } from '../utils/runTransaction.js';
@@ -63,6 +64,14 @@ export const createSalesOrder = asyncHandler(async (req, res) => {
     const products = await Product.find({ _id: { $in: productIds }, status: 'active' });
     const productMap = new Map(products.map((p) => [p._id.toString(), p]));
 
+    let contents;
+    try {
+        contents = await packageContents(products);
+    } catch (err) {
+        res.status(err.statusCode || 500);
+        throw err;
+    }
+
     // Build line items
     const enrichedItems = [];
     for (const item of items) {
@@ -76,6 +85,7 @@ export const createSalesOrder = asyncHandler(async (req, res) => {
             productId: product._id,
             productCode: product.productCode,
             productName: product.name,
+            packageItems: contents.get(product._id.toString()),
             orderedQuantity: item.orderedQuantity,
             unitOfMeasure: product.unitOfMeasure,
             listPrice: product.basePrice,
@@ -170,22 +180,24 @@ export const createSalesOrder = asyncHandler(async (req, res) => {
             // Deduct stock if approved (common for POS)
             if (order.status === 'approved') {
                 for (const item of order.items) {
-                    const stockItem = await StockItem.findOne({
-                        productId: item.productId,
-                        warehouseId: warehouse._id,
-                        batchNumber: null,
-                    }).session(session);
+                    for (const line of stockLines(item, item.orderedQuantity)) {
+                        const stockItem = await StockItem.findOne({
+                            productId: line.productId,
+                            warehouseId: warehouse._id,
+                            batchNumber: null,
+                        }).session(session);
 
-                    if (!stockItem || stockItem.quantities.onHand < item.orderedQuantity) {
-                        throw new Error(`Insufficient stock for "${item.productName}"`);
+                        if (!stockItem || stockItem.quantities.onHand < line.quantity) {
+                            throw new Error(`Insufficient stock for "${line.productName}"`);
+                        }
+
+                        await decreaseStock({
+                            productId: line.productId, warehouseId: warehouse._id,
+                            quantity: line.quantity, movementType: 'sale_dispatch',
+                            sourceDocument: { type: 'sales_order', id: order._id, number: order.orderNumber },
+                            reason: 'Order created as approved', userId: req.user._id, session,
+                        });
                     }
-
-                    await decreaseStock({
-                        productId: item.productId, warehouseId: warehouse._id,
-                        quantity: item.orderedQuantity, movementType: 'sale_dispatch',
-                        sourceDocument: { type: 'sales_order', id: order._id, number: order.orderNumber },
-                        reason: 'Order created as approved', userId: req.user._id, session,
-                    });
                     item.dispatchedQuantity = item.orderedQuantity;
                     item.lineStatus = 'dispatched';
                 }
@@ -272,11 +284,10 @@ export const createSalesOrder = asyncHandler(async (req, res) => {
                     for (const item of retDoc.items) {
                         if (item.disposition === 'restock') {
                             const prod = retPMap.get(item.productId.toString());
-                            const stRes = await increaseStock({
-                                productId: item.productId,
+                            const stRes = await restockReturnedItem({
+                                item,
+                                product: prod,
                                 warehouseId: warehouse._id,
-                                quantity: item.quantityReturned,
-                                costPerUnit: prod?.costs?.averageCost || prod?.costs?.lastPurchaseCost || item.unitPrice,
                                 movementType: 'sale_return',
                                 sourceDocument: { type: 'customer_return', id: retDoc._id, number: retDoc.rmaNumber },
                                 reason: `POS Return/Exchange (${retDoc.rmaNumber})`,
@@ -575,6 +586,13 @@ export const updateSalesOrder = asyncHandler(async (req, res) => {
         const productIds = req.body.items.map((i) => i.productId);
         const products = await Product.find({ _id: { $in: productIds } });
         const productMap = new Map(products.map((p) => [p._id.toString(), p]));
+        let contents;
+        try {
+            contents = await packageContents(products);
+        } catch (err) {
+            res.status(err.statusCode || 500);
+            throw err;
+        }
 
         req.body.items = req.body.items.map((item) => {
             const product = productMap.get(item.productId);
@@ -582,6 +600,7 @@ export const updateSalesOrder = asyncHandler(async (req, res) => {
                 ...item,
                 productCode: product?.productCode,
                 productName: product?.name,
+                packageItems: contents.get(String(item.productId)),
                 unitOfMeasure: product?.unitOfMeasure,
                 listPrice: product?.basePrice,
                 unitPrice: item.unitPrice ?? product?.basePrice,
@@ -646,40 +665,42 @@ export const changeSalesOrderStatus = asyncHandler(async (req, res) => {
             // ─── APPROVE: deduct stock immediately from warehouse ───────────────
             if (status === 'approved' && order.status !== 'approved') {
                 for (const item of order.items) {
-                    // Check that stock exists and is sufficient
-                    const stockItem = await StockItem.findOne({
-                        productId: item.productId,
-                        warehouseId,
-                        batchNumber: null,
-                    }).session(session);
+                    for (const line of stockLines(item, item.orderedQuantity)) {
+                        // Check that stock exists and is sufficient
+                        const stockItem = await StockItem.findOne({
+                            productId: line.productId,
+                            warehouseId,
+                            batchNumber: null,
+                        }).session(session);
 
-                    if (!stockItem) {
-                        throw new Error(
-                            `No stock record found for "${item.productName}" in the selected warehouse. Please enter opening stock first.`
-                        );
+                        if (!stockItem) {
+                            throw new Error(
+                                `No stock record found for "${line.productName}" in the selected warehouse. Please enter opening stock first.`
+                            );
+                        }
+
+                        if (stockItem.quantities.onHand < line.quantity) {
+                            throw new Error(
+                                `Insufficient stock for "${line.productName}". On hand: ${stockItem.quantities.onHand}, ordered: ${line.quantity}`
+                            );
+                        }
+
+                        // Directly deduct onHand — stock leaves warehouse on approval
+                        await decreaseStock({
+                            productId: line.productId,
+                            warehouseId,
+                            quantity: line.quantity,
+                            movementType: 'sale_dispatch',
+                            sourceDocument: {
+                                type: 'sales_order',
+                                id: order._id,
+                                number: order.orderNumber,
+                            },
+                            reason: 'Sales order approved',
+                            userId: req.user._id,
+                            session,
+                        });
                     }
-
-                    if (stockItem.quantities.onHand < item.orderedQuantity) {
-                        throw new Error(
-                            `Insufficient stock for "${item.productName}". On hand: ${stockItem.quantities.onHand}, ordered: ${item.orderedQuantity}`
-                        );
-                    }
-
-                    // Directly deduct onHand — stock leaves warehouse on approval
-                    await decreaseStock({
-                        productId: item.productId,
-                        warehouseId,
-                        quantity: item.orderedQuantity,
-                        movementType: 'sale_dispatch',
-                        sourceDocument: {
-                            type: 'sales_order',
-                            id: order._id,
-                            number: order.orderNumber,
-                        },
-                        reason: 'Sales order approved',
-                        userId: req.user._id,
-                        session,
-                    });
 
                     item.dispatchedQuantity = item.orderedQuantity;
                     item.lineStatus = 'dispatched';
@@ -711,12 +732,12 @@ export const changeSalesOrderStatus = asyncHandler(async (req, res) => {
 
             // ─── CANCELLED: restore stock only if order was already approved ─────
             if (status === 'cancelled' && ['approved', 'dispatched', 'on_hold'].includes(order.status)) {
-                for (const item of order.items) {
+                for (const item of order.items.flatMap((i) => stockLines(i, i.orderedQuantity))) {
                     try {
                         await increaseStock({
                             productId: item.productId,
                             warehouseId,
-                            quantity: item.orderedQuantity,
+                            quantity: item.quantity,
                             costPerUnit: 0,
                             movementType: 'sale_return',
                             sourceDocument: {
@@ -857,7 +878,7 @@ export const processPosReturn = asyncHandler(async (req, res) => {
                 returnToWarehouseId: warehouse._id,
                 items: enrichedItems,
                 status: 'completed',
-                refundMethod: refundMethod === 'credit_note' ? 'credit_note' : 'cash',
+                refundMethod: refundMethod === 'credit_note' ? 'credit_note' : 'cash_refund',
                 notes: finalNotes,
                 approvedBy: req.user._id,
                 approvedAt: new Date(),
@@ -871,11 +892,10 @@ export const processPosReturn = asyncHandler(async (req, res) => {
             for (const item of createdReturn.items) {
                 if (item.disposition === 'restock') {
                     const prod = pMap.get(item.productId.toString());
-                    const stRes = await increaseStock({
-                        productId: item.productId,
+                    const stRes = await restockReturnedItem({
+                        item,
+                        product: prod,
                         warehouseId: warehouse._id,
-                        quantity: item.quantityReturned,
-                        costPerUnit: prod?.costs?.averageCost || prod?.costs?.lastPurchaseCost || item.unitPrice,
                         movementType: 'sale_return',
                         sourceDocument: { type: 'customer_return', id: createdReturn._id, number: createdReturn.rmaNumber },
                         reason: `POS Return (${createdReturn.rmaNumber})`,

@@ -17,6 +17,7 @@ import Textarea from '../components/ui/Textarea';
 import api from '../api/axios';
 import { suppliersApi } from '../features/suppliers/suppliersApi';
 import { productsApi } from '../features/products/productsApi';
+import { isPackage } from '../features/products/packages';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
 import { useCreatePurchaseOrder, useUpdatePurchaseOrder, usePurchaseOrder } from '../features/purchaseOrders/usePurchaseOrders';
 
@@ -125,7 +126,9 @@ export default function PurchaseOrderFormPage() {
     const selectedSupplier = useMemo(() => suppliers.find((s) => s._id === supplierId), [supplierId, suppliers]);
 
     const supplierOptions = suppliers.map((s) => ({ value: s._id, label: `${s.displayName} (${s.supplierCode})` }));
-    const productOptions = products.map((p) => ({ value: p._id, label: `${p.name} — ${p.productCode}` }));
+    const productOptions = products
+        .filter((p) => !isPackage(p))
+        .map((p) => ({ value: p._id, label: `${p.name} — ${p.productCode}` }));
     const warehouseOptions = warehouses.map((w) => ({ value: w._id, label: `${w.name} (${w.warehouseCode})` }));
 
     const addItem = () => setItems([...items, { productId: '', orderedQuantity: 1, unitPrice: 0, discountPercent: 0, taxRate: 18, taxable: true }]);

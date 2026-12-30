@@ -9,6 +9,7 @@ import Badge from '../components/ui/Badge';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { useSalesOrder, useChangeOrderStatus } from '../features/salesOrders/useSalesOrders';
 import { useAuthStore } from '../store/authStore';
+import PackageContents from '../components/print/PackageContents';
 
 const statusVariant = {
     draft: 'default',
@@ -170,6 +171,7 @@ export default function SalesOrderDetailPage() {
                                         <tr key={item._id || item.lineNumber}>
                                             <td className="px-4 py-3">
                                                 <p className="font-medium text-sm">{item.productName}</p>
+                                                <PackageContents item={item} />
                                                 <p className="text-xs text-gray-500 font-mono">{item.productCode}</p>
                                             </td>
                                             <td className="px-4 py-3 text-right text-sm">

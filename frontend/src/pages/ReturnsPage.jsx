@@ -40,6 +40,7 @@ const refundMethodOptions = [
     { value: 'bank_refund', label: 'Bank Refund' },
     { value: 'credit_note', label: 'Credit Note' },
     { value: 'invoice_adjustment', label: 'Invoice Adjustment' },
+    { value: 'exchange', label: 'Exchange' },
     { value: 'none', label: 'None' },
 ];
 
