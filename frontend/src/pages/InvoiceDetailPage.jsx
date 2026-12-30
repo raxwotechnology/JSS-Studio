@@ -15,6 +15,7 @@ import { useAdminVerify } from '../features/auth/useAdminVerify';
 import { useRef } from 'react';
 import PrintableInvoice from '../components/print/PrintableInvoice';
 import ThermalReceipt from '../components/print/ThermalReceipt';
+import PackageContents from '../components/print/PackageContents';
 import { useQuery } from '@tanstack/react-query';
 import { paymentsApi } from '../features/payments/paymentsApi';
 import { getBluetoothPrintUrl } from '../utils/printHelpers';
@@ -181,6 +182,7 @@ export default function InvoiceDetailPage() {
                                             <td className="px-4 py-3">
                                                 <p className="font-medium text-sm">{item.productName}</p>
                                                 {item.productCode && <p className="text-xs text-gray-500 font-mono">{item.productCode}</p>}
+                                                <PackageContents item={item} />
                                                 {item.description && <p className="text-xs text-gray-600 mt-1">{item.description}</p>}
                                             </td>
                                             <td className="px-4 py-3 text-right text-sm">{item.quantity} {item.unitOfMeasure}</td>

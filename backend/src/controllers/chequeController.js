@@ -1,4 +1,5 @@
 import asyncHandler from 'express-async-handler';
+import { customerPhoneConditions, textMatch } from '../utils/searchFilter.js';
 import Cheque from '../models/Cheque.js';
 import BankAccount from '../models/BankAccount.js';
 
@@ -19,9 +20,10 @@ export const getCheques = asyncHandler(async (req, res) => {
     }
     if (search) {
         filter.$or = [
-            { chequeNumber: { $regex: search, $options: 'i' } },
-            { bankName: { $regex: search, $options: 'i' } },
-            { payeeName: { $regex: search, $options: 'i' } }
+            { chequeNumber: textMatch(search) },
+            { bankName: textMatch(search) },
+            { payeeName: textMatch(search) },
+            ...(await customerPhoneConditions(search)),
         ];
     }
 

@@ -31,6 +31,9 @@ export const increaseStock = async ({
 
     const product = await Product.findById(productId).session(session || null);
     if (!product) throw new Error(`Product ${productId} not found`);
+    if (product.productNature === 'combo') {
+        throw new Error(`"${product.name}" is a package and has no stock of its own. Add stock to the products inside it`);
+    }
 
     const warehouse = await Warehouse.findById(warehouseId).session(session || null);
     if (!warehouse) throw new Error(`Warehouse ${warehouseId} not found`);

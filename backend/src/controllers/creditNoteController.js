@@ -1,4 +1,5 @@
 import asyncHandler from 'express-async-handler';
+import { customerPhoneConditions, phoneMatch, textMatch } from '../utils/searchFilter.js';
 import mongoose from 'mongoose';
 import CreditNote from '../models/CreditNote.js';
 import Invoice from '../models/Invoice.js';
@@ -92,11 +93,12 @@ export const getCreditSales = asyncHandler(async (req, res) => {
 
     // Search filter (invoice number or customer name)
     if (search) {
-        const searchRegex = new RegExp(search, 'i');
         andConditions.push({
             $or: [
-                { invoiceNumber: searchRegex },
-                { 'customerSnapshot.name': searchRegex },
+                { invoiceNumber: textMatch(search) },
+                { 'customerSnapshot.name': textMatch(search) },
+                { 'customerSnapshot.phone': phoneMatch(search) },
+                ...(await customerPhoneConditions(search)),
             ],
         });
     }

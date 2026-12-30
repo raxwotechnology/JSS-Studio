@@ -4,6 +4,7 @@ import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import Brand from '../models/Brand.js';
 import Supplier from '../models/Supplier.js';
+import { isPackage, preparePackage } from '../services/packageService.js';
 
 const escapeRegex = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -21,8 +22,47 @@ const generateCategoryCode = async (name) => {
     return `CAT${Date.now().toString().slice(-6)}`;
 };
 
+const packagesCategoryId = async (userId) => {
+    const found = await Category.findOne({ name: { $regex: '^packages$', $options: 'i' } });
+    if (found) return found._id;
+    const created = await Category.create({
+        name: 'Packages',
+        code: await generateCategoryCode('Packages'),
+        createdBy: userId,
+    });
+    return created._id;
+};
+
+// Fields every package must have, whatever the browser sends
+const packageFields = async (res, body, currentCosts = {}) => {
+    try {
+        const { comboItems, cost } = await preparePackage(body.comboItems);
+        return {
+            comboItems,
+            productNature: 'combo',
+            type: 'bundle',
+            canBePurchased: false,
+            canBeManufactured: false,
+            purchasePrice: cost,
+            costs: { ...currentCosts, standardCost: cost },
+        };
+    } catch (err) {
+        res.status(err.statusCode || 500);
+        throw err;
+    }
+};
+
 export const createProduct = asyncHandler(async (req, res) => {
     const payload = { ...req.body, createdBy: req.user._id };
+    const creatingPackage = isPackage(payload);
+    if (creatingPackage) {
+        Object.assign(payload, await packageFields(res, payload));
+        payload.unitOfMeasure ||= 'pkg';
+        payload.tax ||= { taxable: false, taxRate: 0 };
+        payload.categoryId ||= await packagesCategoryId(req.user._id);
+    } else {
+        delete payload.comboItems;
+    }
     if (!payload.brandId) delete payload.brandId;
     if (!payload.supplierId) delete payload.supplierId;
 
@@ -35,7 +75,8 @@ export const createProduct = asyncHandler(async (req, res) => {
         const StockItem = mongoose.model('StockItem');
         const defaultWh = await Warehouse.findOne({ isDefault: true }) || await Warehouse.findOne();
         
-        if (defaultWh) {
+        // A package has no stock of its own
+        if (defaultWh && !creatingPackage) {
             await StockItem.create({
                 productId: product._id,
                 warehouseId: defaultWh._id,
@@ -106,6 +147,7 @@ export const getProducts = asyncHandler(async (req, res) => {
             .populate('categoryId', 'name code')
             .populate('brandId', 'name')
             .populate('supplierId', 'displayName companyName')
+            .populate('comboItems.productId', 'name productCode unitOfMeasure basePrice')
             .sort(sortObj)
             .skip(skip)
             .limit(Number(limit)),
@@ -127,6 +169,7 @@ export const getProductById = asyncHandler(async (req, res) => {
         .populate('categoryId', 'name code')
         .populate('brandId', 'name')
         .populate('supplierId', 'displayName companyName')
+        .populate('comboItems.productId', 'name productCode unitOfMeasure basePrice')
         .populate('createdBy', 'firstName lastName')
         .populate('updatedBy', 'firstName lastName');
 
@@ -149,6 +192,17 @@ export const updateProduct = asyncHandler(async (req, res) => {
     const payload = { ...req.body };
     if (payload.brandId === '') payload.brandId = null;
     if (payload.supplierId === '') payload.supplierId = null;
+
+    // A package stays a package and a single product stays single
+    if (isPackage(product)) {
+        const comboItems = payload.comboItems
+            || product.comboItems.map(({ productId, quantity }) => ({ productId, quantity }));
+        const costs = product.costs?.toObject?.() || product.costs;
+        Object.assign(payload, await packageFields(res, { comboItems }, costs));
+    } else {
+        delete payload.comboItems;
+        if (isPackage(payload)) delete payload.productNature;
+    }
     Object.assign(product, payload);
     product.updatedBy = req.user._id;
 
@@ -182,6 +236,11 @@ export const deleteProduct = asyncHandler(async (req, res) => {
     if (!product) {
         res.status(404);
         throw new Error('Product not found');
+    }
+    const usedIn = await Product.findOne({ productNature: 'combo', 'comboItems.productId': product._id });
+    if (usedIn) {
+        res.status(400);
+        throw new Error(`"${product.name}" is inside the package "${usedIn.name}". Remove it from the package first`);
     }
     product.deletedAt = new Date();
     product.status = 'inactive';
@@ -412,7 +471,7 @@ export const bulkUpdateProducts = asyncHandler(async (req, res) => {
             if (item.barcode !== undefined) {
                 product.barcode = String(item.barcode || '').trim() || undefined;
             }
-            if (item.purchasePrice !== undefined) {
+            if (item.purchasePrice !== undefined && !isPackage(product)) {
                 const pp = Math.max(0, Number(item.purchasePrice) || 0);
                 product.purchasePrice = pp;
                 product.costs = { ...(product.costs?.toObject?.() || product.costs || {}), standardCost: pp };

@@ -34,7 +34,7 @@ export const createUomSchema = z.object({
 
 export const updateUomSchema = createUomSchema.partial();
 
-export const createProductSchema = z.object({
+const productFields = z.object({
     sku: z.string().max(50).optional(),
     barcode: z.string().max(50).optional(),
     name: z.string().min(1).max(200),
@@ -49,6 +49,11 @@ export const createProductSchema = z.object({
     supplierId: objectId.optional().or(z.literal('')).nullable(),
     tags: z.array(z.string()).optional(),
     type: z.enum(['manufactured', 'trading', 'service', 'bundle']).optional(),
+    productNature: z.enum(['single', 'variable', 'combo']).optional(),
+    comboItems: z.array(z.object({
+        productId: objectId,
+        quantity: z.number().min(0.001).max(100000),
+    })).max(100).optional(),
     unitOfMeasure: z.string().min(1),
     basePrice: z.number().min(0),
     mrp: z.number().min(0).optional(),
@@ -88,4 +93,13 @@ export const createProductSchema = z.object({
     notes: z.string().max(1000).optional(),
 });
 
-export const updateProductSchema = createProductSchema.partial();
+// A package gets its category and unit filled in when they are left out
+export const createProductSchema = productFields
+    .partial({ categoryId: true, unitOfMeasure: true })
+    .superRefine((data, ctx) => {
+        if (data.productNature === 'combo') return;
+        if (!data.categoryId) ctx.addIssue({ code: 'custom', path: ['categoryId'], message: 'Category is required' });
+        if (!data.unitOfMeasure) ctx.addIssue({ code: 'custom', path: ['unitOfMeasure'], message: 'Unit of measure is required' });
+    });
+
+export const updateProductSchema = productFields.partial();

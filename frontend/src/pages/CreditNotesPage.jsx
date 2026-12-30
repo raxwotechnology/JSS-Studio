@@ -16,7 +16,8 @@ import Table from '../components/ui/Table';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import { useCreditSales, useCreditNotes, useRecordCreditSalePayment } from '../features/returns/useReturns';
-import { customersApi } from '../features/customers/customersApi';
+import CustomerPicker from '../features/customers/CustomerPicker';
+import { useCustomerPicker } from '../features/customers/useCustomerPicker';
 import api from '../api/axios';
 
 const cnStatusVariant = {
@@ -85,7 +86,6 @@ export default function CreditNotesPage() {
     // New Credit Note Modal
     const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
     const [noteForm, setNoteForm] = useState({
-        customerId: '',
         amount: '',
         reason: 'other',
         description: '',
@@ -102,15 +102,7 @@ export default function CreditNotesPage() {
         label: `${a.accountName} (${a.bankName})`,
     }));
 
-    const { data: customersData } = useQuery({
-        queryKey: ['customers', 'credit-note-select'],
-        queryFn: () => customersApi.list({ limit: 500 }),
-        enabled: isNoteModalOpen,
-    });
-    const customerOptions = (customersData?.data || []).map((c) => ({
-        value: c._id,
-        label: c.displayName,
-    }));
+    const picker = useCustomerPicker({ status: '', enabled: isNoteModalOpen });
 
     const createNoteMutation = useMutation({
         mutationFn: async (payload) => (await api.post('/credit-notes', payload)).data,
@@ -119,7 +111,8 @@ export default function CreditNotesPage() {
             queryClient.invalidateQueries({ queryKey: ['customers'] });
             toast.success('Credit note created');
             setIsNoteModalOpen(false);
-            setNoteForm({ customerId: '', amount: '', reason: 'other', description: '' });
+            picker.clear();
+            setNoteForm({ amount: '', reason: 'other', description: '' });
         },
         onError: (err) => toast.error(err.response?.data?.message || 'Failed to create credit note'),
     });
@@ -165,8 +158,8 @@ export default function CreditNotesPage() {
 
     const handleCreateNote = (e) => {
         e.preventDefault();
-        if (!noteForm.customerId) {
-            toast.error('Please select a customer');
+        if (!picker.customerId) {
+            toast.error(picker.phone ? 'No customer chosen for this phone number' : 'Enter the customer phone number');
             return;
         }
         const numericAmount = Number(noteForm.amount);
@@ -175,7 +168,7 @@ export default function CreditNotesPage() {
             return;
         }
         createNoteMutation.mutate({
-            customerId: noteForm.customerId,
+            customerId: picker.customerId,
             amount: numericAmount,
             reason: noteForm.reason,
             description: noteForm.description || undefined,
@@ -443,7 +436,7 @@ export default function CreditNotesPage() {
                                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                                 <input
                                     type="text"
-                                    placeholder="Search invoice or customer..."
+                                    placeholder="Search invoice, customer or phone..."
                                     value={salesFilters.search}
                                     onChange={(e) => setSalesFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
                                     className="w-full pl-9 pr-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500"
@@ -669,14 +662,7 @@ export default function CreditNotesPage() {
             <Modal isOpen={isNoteModalOpen} onClose={() => setIsNoteModalOpen(false)} title="New Credit Note" size="md">
                 <form onSubmit={handleCreateNote}>
                     <div className="p-6 space-y-4">
-                        <Select
-                            label="Customer"
-                            required
-                            placeholder="Select customer..."
-                            options={customerOptions}
-                            value={noteForm.customerId}
-                            onChange={(e) => setNoteForm((f) => ({ ...f, customerId: e.target.value }))}
-                        />
+                        <CustomerPicker picker={picker} autoFocus />
                         <Input
                             label="Amount (LKR)"
                             type="number"

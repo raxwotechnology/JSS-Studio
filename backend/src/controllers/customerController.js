@@ -1,4 +1,5 @@
 import asyncHandler from 'express-async-handler';
+import { phoneMatch, textMatch } from '../utils/searchFilter.js';
 import mongoose from 'mongoose';
 import Customer from '../models/Customer.js';
 import Invoice from '../models/Invoice.js';
@@ -44,12 +45,12 @@ export const getCustomers = asyncHandler(async (req, res) => {
 
     if (search) {
         filter.$or = [
-            { displayName: { $regex: search, $options: 'i' } },
-            { companyName: { $regex: search, $options: 'i' } },
-            { customerCode: { $regex: search, $options: 'i' } },
-            { 'primaryContact.phone': { $regex: search, $options: 'i' } },
-            { 'primaryContact.mobile': { $regex: search, $options: 'i' } },
-            { 'primaryContact.email': { $regex: search, $options: 'i' } },
+            { displayName: textMatch(search) },
+            { companyName: textMatch(search) },
+            { customerCode: textMatch(search) },
+            { 'primaryContact.phone': phoneMatch(search) },
+            { 'primaryContact.mobile': phoneMatch(search) },
+            { 'primaryContact.email': textMatch(search) },
         ];
     }
     if (customerGroupId) filter.customerGroupId = customerGroupId;

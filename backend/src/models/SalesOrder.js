@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { getNextSequence } from './Counter.js';
+import packageItemSchema from './packageItemSchema.js';
 
 const addressSnapshotSchema = new mongoose.Schema(
     {
@@ -30,6 +31,7 @@ const lineItemSchema = new mongoose.Schema(
         productCode: { type: String, trim: true }, // denormalized
         productName: { type: String, trim: true }, // denormalized
         description: { type: String, trim: true },
+        packageItems: { type: [packageItemSchema], default: undefined },
 
         orderedQuantity: { type: Number, required: true, min: 0.01 },
         dispatchedQuantity: { type: Number, default: 0 },

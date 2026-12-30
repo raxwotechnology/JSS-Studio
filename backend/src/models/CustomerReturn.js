@@ -110,7 +110,7 @@ const customerReturnSchema = new mongoose.Schema({
     // Refund tracking
     refundMethod: {
         type: String,
-        enum: ['pending', 'cash_refund', 'bank_refund', 'credit_note', 'invoice_adjustment', 'none'],
+        enum: ['pending', 'cash_refund', 'bank_refund', 'credit_note', 'invoice_adjustment', 'exchange', 'none'],
         default: 'pending',
     },
     creditNoteId: { type: mongoose.Schema.Types.ObjectId, ref: 'CreditNote' },

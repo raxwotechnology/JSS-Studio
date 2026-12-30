@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import { useCompanySettings } from '../../features/settings/useSettings';
 import defaultLogo from '../../images/logo.jpg';
+import PackageContents from './PackageContents';
 
 const fmt = (n) => new Intl.NumberFormat('en-LK', {
     style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -107,6 +108,7 @@ const ThermalReceipt = forwardRef(({ invoice, payments = [], companyInfo: propCo
                     return (
                         <div key={idx} className="leading-tight">
                             <div className="font-bold text-gray-900 pr-2">{item.productName}</div>
+                            <PackageContents item={item} />
                             <div className="flex justify-between mt-1 text-gray-600">
                                 <span>{item.quantity} x {fmt(item.unitPrice)}</span>
                                 <span className="font-bold text-black text-[13px]">{fmt(lineTotal)}</span>

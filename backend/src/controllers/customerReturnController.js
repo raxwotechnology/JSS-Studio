@@ -1,4 +1,5 @@
 import asyncHandler from 'express-async-handler';
+import { customerPhoneConditions, phoneMatch, textMatch } from '../utils/searchFilter.js';
 import mongoose from 'mongoose';
 import CustomerReturn from '../models/CustomerReturn.js';
 import CreditNote from '../models/CreditNote.js';
@@ -8,7 +9,7 @@ import Invoice from '../models/Invoice.js';
 import Product from '../models/Product.js';
 import DamageRecord from '../models/DamageRecord.js';
 import RepairOrder from '../models/RepairOrder.js';
-import { increaseStock } from '../services/stockService.js';
+import { restockReturnedItem } from '../services/packageService.js';
 import { updateCustomerBalance } from './invoiceController.js';
 
 /**
@@ -84,7 +85,7 @@ export const updateReturn = asyncHandler(async (req, res) => {
         'received', 'inspecting', 'processed',
         'completed', 'rejected', 'cancelled',
     ];
-    const allowedRefundMethods = ['pending', 'cash_refund', 'bank_refund', 'credit_note', 'invoice_adjustment', 'none'];
+    const allowedRefundMethods = ['pending', 'cash_refund', 'bank_refund', 'credit_note', 'invoice_adjustment', 'exchange', 'none'];
 
     if (status && allowedStatuses.includes(status)) ret.status = status;
     if (refundMethod && allowedRefundMethods.includes(refundMethod)) ret.refundMethod = refundMethod;
@@ -114,8 +115,10 @@ export const getReturns = asyncHandler(async (req, res) => {
     const filter = {};
     if (search) {
         filter.$or = [
-            { rmaNumber: { $regex: search, $options: 'i' } },
-            { 'customerSnapshot.name': { $regex: search, $options: 'i' } },
+            { rmaNumber: textMatch(search) },
+            { 'customerSnapshot.name': textMatch(search) },
+            { 'customerSnapshot.phone': phoneMatch(search) },
+            ...(await customerPhoneConditions(search)),
         ];
     }
     if (customerId) filter.customerId = customerId;
@@ -252,11 +255,10 @@ export const processReturn = asyncHandler(async (req, res) => {
                 // DISPOSITION: restock → add stock back
                 if (item.disposition === 'restock' && !item.restockedAt) {
                     const product = await Product.findById(item.productId).session(session);
-                    const result = await increaseStock({
-                        productId: item.productId,
+                    const result = await restockReturnedItem({
+                        item,
+                        product,
                         warehouseId: ret.returnToWarehouseId,
-                        quantity: item.quantityReturned,
-                        costPerUnit: product?.costs?.averageCost || product?.costs?.lastPurchaseCost || item.unitPrice,
                         movementType: 'sale_return',
                         sourceDocument: {
                             type: 'customer_return',
