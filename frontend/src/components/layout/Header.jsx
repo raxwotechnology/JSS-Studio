@@ -3,6 +3,7 @@ import { LogOut, User as UserIcon, Menu } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { authApi } from '../../features/auth/authApi';
+import asipbookLogo from '../../images/asipbook-logo.png';
 
 export default function Header({ onToggleSidebar }) {
     const navigate = useNavigate();
@@ -61,6 +62,8 @@ export default function Header({ onToggleSidebar }) {
                         <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter mt-1">{roleLabel}</p>
                     </div>
                 </div>
+
+                <img src={asipbookLogo} alt="Asipbook" className="w-10 h-10 flex-shrink-0" />
 
                 <button
                     onClick={handleLogout}
