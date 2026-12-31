@@ -278,7 +278,7 @@ export default function ReturnFormPage() {
                                         </button>
                                     </div>
                                     <div className="grid grid-cols-3 gap-2 mb-2">
-                                        <Input label="Qty" type="number" step="0.01" min="0"
+                                        <Input label="Qty" type="number" step="1" min="0"
                                             max={item.remainingReturnableQuantity}  // ← cap at remaining
                                             value={item.quantityReturned} onChange={(e) => updateItem(idx, 'quantityReturned', e.target.value)} />
                                         {item.alreadyReturnedQuantity > 0 && (

@@ -178,7 +178,7 @@ export default function StockAdjustmentPage() {
                                                     </div>
                                                     <div>
                                                         <Input
-                                                            type="number" step="0.01"
+                                                            type="number" step="1"
                                                             placeholder="+/- Qty"
                                                             value={line.adjustmentQuantity}
                                                             onChange={(e) => updateLine(idx, 'adjustmentQuantity', e.target.value)}

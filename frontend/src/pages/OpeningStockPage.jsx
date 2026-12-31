@@ -126,7 +126,7 @@ export default function OpeningStockPage() {
                                                     />
                                                 </div>
                                                 <Input
-                                                    type="number" step="0.01" min="0.01"
+                                                    type="number" step="1" min="1"
                                                     placeholder="Qty"
                                                     value={line.quantity}
                                                     onChange={(e) => updateLine(idx, 'quantity', e.target.value)}

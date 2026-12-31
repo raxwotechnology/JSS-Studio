@@ -188,16 +188,16 @@ export default function GrnModal({ isOpen, onClose, purchaseOrder }) {
                                         </p>
                                     </div>
                                     <div className="grid grid-cols-5 gap-2">
-                                        <Input label="Received Qty" type="number" step="0.01" min="0" max={item.pending}
+                                        <Input label="Received Qty" type="number" step="1" min="0" max={item.pending}
                                             value={item.receivedQuantity} onChange={(e) => updateItem(idx, 'receivedQuantity', e.target.value)} />
-                                        <Input label="Rejected Qty" type="number" step="0.01" min="0"
+                                        <Input label="Rejected Qty" type="number" step="1" min="0"
                                             value={item.rejectedQuantity} onChange={(e) => updateItem(idx, 'rejectedQuantity', e.target.value)} />
                                         <Input label="Accepted" type="number" value={item.acceptedQuantity} disabled className="bg-gray-50" />
                                         <Input label="Batch #" value={item.batchNumber} onChange={(e) => updateItem(idx, 'batchNumber', e.target.value)} />
                                         <Input label="Expiry" type="date" value={item.expiryDate} onChange={(e) => updateItem(idx, 'expiryDate', e.target.value)} />
                                     </div>
                                     <div className="grid grid-cols-5 gap-2 mt-2 pt-2 border-t border-gray-100">
-                                        <Input label="Free Qty" type="number" step="0.01" min="0"
+                                        <Input label="Free Qty" type="number" step="1" min="0"
                                             value={item.freeQuantity} onChange={(e) => updateItem(idx, 'freeQuantity', e.target.value)} />
                                         <Input label="Discount (%)" type="number" step="0.01" min="0" max="100"
                                             value={item.discountPercent} onChange={(e) => updateItem(idx, 'discountPercent', e.target.value)} />
