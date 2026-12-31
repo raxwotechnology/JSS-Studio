@@ -122,7 +122,7 @@ export default function ProductionOrderFormPage() {
                             )}
 
                             <div className="grid grid-cols-2 gap-4">
-                                <Input label="Quantity to Produce" required type="number" step="0.01" min="0.01"
+                                <Input label="Quantity to Produce" required type="number" step="1" min="1"
                                     value={plannedQuantity} onChange={(e) => setPlannedQuantity(e.target.value)}
                                     placeholder={bom ? `Min: ${bom.outputQuantity}` : ''} />
                                 <Select label="Priority"

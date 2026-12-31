@@ -164,7 +164,7 @@ export default function InvoiceFormPage() {
                                         <Input label="Description / Name" required
                                             value={item.productName} onChange={(e) => updateItem(idx, 'productName', e.target.value)} />
                                         <div className="grid grid-cols-3 gap-2 mt-2">
-                                            <Input label="Qty" type="number" step="0.01" min="0.01"
+                                            <Input label="Qty" type="number" step="1" min="1"
                                                 value={item.quantity} onChange={(e) => updateItem(idx, 'quantity', e.target.value)} />
                                             <Input label="Unit Price" type="number" step="0.01" min="0"
                                                 value={item.unitPrice} onChange={(e) => updateItem(idx, 'unitPrice', e.target.value)} />

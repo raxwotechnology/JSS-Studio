@@ -495,7 +495,7 @@ export default function SupplierReturnsPage() {
                                             value={item.productId} onChange={(e) => updateLine(idx, 'productId', e.target.value)} />
                                     </div>
                                     <div className="col-span-2">
-                                        <Input type="number" step="0.01" min="0.01" placeholder="Qty" value={item.quantity}
+                                        <Input type="number" step="1" min="1" placeholder="Qty" value={item.quantity}
                                             onChange={(e) => updateLine(idx, 'quantity', e.target.value)} />
                                     </div>
                                     <div className="col-span-2">

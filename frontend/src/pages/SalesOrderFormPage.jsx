@@ -494,7 +494,7 @@ export default function SalesOrderFormPage() {
                                             <div className="grid grid-cols-5 gap-2">
                                                 <div>
                                                     <Input
-                                                        label="Qty" type="number" step="0.01" min="0.01"
+                                                        label="Qty" type="number" step="1" min="1"
                                                         value={item.orderedQuantity}
                                                         onChange={(e) => updateItem(idx, 'orderedQuantity', e.target.value)}
                                                         error={overordering ? `Max ${available}` : undefined}
