@@ -569,8 +569,9 @@ export const getInvoicePrintJson = asyncHandler(async (req, res) => {
     if (settings.address) {
         addText(settings.address, 0, 1, 0);
     }
-    if (settings.phone) {
-        addText(`TEL: ${settings.phone}`, 0, 1, 0);
+    const phones = [settings.phone, settings.secondaryPhone].filter(Boolean).join(' / ');
+    if (phones) {
+        addText(`TEL: ${phones}`, 0, 1, 0);
     }
     if (settings.email) {
         addText(settings.email, 0, 1, 0);

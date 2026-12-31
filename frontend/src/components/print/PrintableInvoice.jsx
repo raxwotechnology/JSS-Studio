@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
 import { useCompanySettings } from '../../features/settings/useSettings';
+import { companyPhones } from '../../utils/companyPhones';
 import defaultLogo from '../../images/logo.jpg';
 import PackageContents from './PackageContents';
 import { SYSTEM_CONTACT } from '../../utils/systemContact';
@@ -27,7 +28,7 @@ const PrintableInvoice = forwardRef(({ invoice, payments = [], companyInfo: prop
     const companyInfo = propCompanyInfo?.name ? propCompanyInfo : {
         name: s.companyName || 'JSS Studio',
         address: s.address || '',
-        phone: s.phone || '',
+        phone: companyPhones(s),
         taxNumber: s.taxRegistrationNumber,
         email: s.email || 'jssstudio@gmail.com',
         website: s.website,

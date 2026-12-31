@@ -3,6 +3,7 @@ import { FileSpreadsheet, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '../ui/Button';
 import { useCompanySettings } from '../../features/settings/useSettings';
+import { companyPhones } from '../../utils/companyPhones';
 import { exportReportToExcel, exportReportToPdf } from '../../utils/reportExport';
 
 export default function ReportExportButtons({
@@ -23,7 +24,7 @@ export default function ReportExportButtons({
     const company = {
         name: s.companyName || 'JSS Studio',
         address: s.address || '',
-        phone: s.phone || '',
+        phone: companyPhones(s),
         email: s.email || 'jssstudio@gmail.com',
         logo: s.logoUrl,
     };

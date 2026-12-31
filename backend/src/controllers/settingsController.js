@@ -33,7 +33,7 @@ export const updateCompanySettings = asyncHandler(async (req, res) => {
     }
 
     const {
-        companyName, address, phone, email, website, taxRegistrationNumber, receiptFooterMessage,
+        companyName, address, phone, secondaryPhone, email, website, taxRegistrationNumber, receiptFooterMessage,
         logoUrl, tagline, systemSubtitle, loginTitle,
         letterhead, docColors, documents, formatting, signatures, map,
     } = req.body;
@@ -41,6 +41,7 @@ export const updateCompanySettings = asyncHandler(async (req, res) => {
     if (companyName !== undefined) settings.companyName = companyName;
     if (address !== undefined) settings.address = address;
     if (phone !== undefined) settings.phone = phone;
+    if (secondaryPhone !== undefined) settings.secondaryPhone = secondaryPhone;
     if (email !== undefined) settings.email = email;
     if (website !== undefined) settings.website = website;
     if (taxRegistrationNumber !== undefined) settings.taxRegistrationNumber = taxRegistrationNumber;

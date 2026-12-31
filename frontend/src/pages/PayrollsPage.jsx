@@ -26,6 +26,7 @@ import {
 } from '../features/hr/useHr';
 import { payrollApi } from '../features/hr/hrApi';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
 import { exportReportToPdf } from '../utils/reportExport';
 import { choosePaperAndPrint } from '../utils/printElement';
 import { SYSTEM_CONTACT } from '../utils/systemContact';
@@ -202,7 +203,7 @@ export default function PayrollsPage() {
             company: {
                 name: s.companyName || 'JSS Studio',
                 address: s.address || '',
-                phone: s.phone || '',
+                phone: companyPhones(s),
                 email: s.email || '',
                 logo: s.logoUrl,
             },
