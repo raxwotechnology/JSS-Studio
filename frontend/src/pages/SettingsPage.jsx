@@ -15,6 +15,8 @@ import {
     useEmailSettings,
     useUpdateEmailSettings,
 } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
+import { PHONE_ERROR, toPhoneInput } from '../utils/phone';
 import { useAuthStore } from '../store/authStore';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -134,6 +136,7 @@ export default function SettingsPage() {
         companyName: 'JSS Studio',
         address: '',
         phone: '',
+        secondaryPhone: '',
         email: 'jssstudio@gmail.com',
         website: '',
         taxRegistrationNumber: '',
@@ -215,6 +218,7 @@ export default function SettingsPage() {
                 companyName: s.companyName || 'JSS Studio',
                 address: s.address || '',
                 phone: s.phone || '',
+                secondaryPhone: s.secondaryPhone || '',
                 email: s.email || 'jssstudio@gmail.com',
                 website: s.website || '',
                 taxRegistrationNumber: s.taxRegistrationNumber || '',
@@ -629,6 +633,22 @@ export default function SettingsPage() {
                                         />
                                     </div>
                                     <div>
+                                        <label htmlFor="secondaryPhone" className="block text-sm font-medium text-gray-700 mb-1">
+                                            Secondary Phone Number <span className="text-gray-400 font-normal">(optional)</span>
+                                        </label>
+                                        <input
+                                            id="secondaryPhone"
+                                            type="tel"
+                                            value={formData.secondaryPhone}
+                                            onChange={(e) => setFormData((p) => ({ ...p, secondaryPhone: toPhoneInput(e.target.value) }))}
+                                            pattern="0[0-9]{9}"
+                                            title={PHONE_ERROR}
+                                            placeholder="07XXXXXXXX"
+                                            className={inputClass}
+                                        />
+                                        <p className="text-xs text-gray-500 mt-1">Printed next to the phone number on every bill, receipt and report.</p>
+                                    </div>
+                                    <div className="md:col-span-2">
                                         <label className="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
                                         <input
                                             type="email"
@@ -775,7 +795,7 @@ export default function SettingsPage() {
                                         const displayTitle = (formData.letterhead.headerTitle || formData.companyName || 'Company Name').toUpperCase();
                                         const contactParts = [
                                             formData.letterhead.showAddress && (formData.address || 'No. 123, Main Street, Colombo'),
-                                            formData.letterhead.showPhone && (formData.phone || '011-2345678'),
+                                            formData.letterhead.showPhone && (companyPhones(formData) || '011-2345678'),
                                             formData.letterhead.showEmail && formData.email,
                                             formData.letterhead.showTaxNumber && (formData.taxRegistrationNumber ? `VAT: ${formData.taxRegistrationNumber}` : null),
                                         ].filter(Boolean);

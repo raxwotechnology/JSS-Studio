@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { invoicesApi } from '../features/invoices/invoicesApi';
 import { isCompletePhone, PHONE_ERROR, toPhoneInput } from '../utils/phone';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
 import { getBluetoothPrintUrl } from '../utils/printHelpers';
 import { choosePaperAndPrint, printElement } from '../utils/printElement';
 import { defaultPaper } from '../utils/paperSizes';
@@ -41,7 +42,7 @@ export default function ReceiptPrintPage() {
     const company = {
         name: s.companyName || 'JSS Studio',
         address: s.address || '',
-        phone: s.phone || '',
+        phone: companyPhones(s),
         email: s.email || 'jssstudio@gmail.com',
         taxNumber: s.taxRegistrationNumber || '',
         footer: s.receiptFooterMessage || 'THANK YOU FOR YOUR BUSINESS!\nPLEASE VISIT AGAIN.',

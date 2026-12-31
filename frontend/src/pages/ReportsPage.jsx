@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
 import { choosePaper } from '../store/paperDialogStore';
 import { downloadQuickReportPdf, downloadQuickReportExcel, quickReportOrientation } from '../features/reports/quickPdfExport';
 
@@ -81,7 +82,7 @@ export default function ReportsPage() {
     const company = {
         name: s.companyName || 'JSS Studio',
         address: s.address || '',
-        phone: s.phone || '',
+        phone: companyPhones(s),
         email: s.email || 'jssstudio@gmail.com',
         logo: s.logoUrl,
     };

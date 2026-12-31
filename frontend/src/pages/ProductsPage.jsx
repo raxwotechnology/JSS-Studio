@@ -24,6 +24,7 @@ import { useProducts, useCategories, useBrands, useDeleteProduct } from '../feat
 import { useSuppliers } from '../features/suppliers/useSuppliers';
 import { productsApi } from '../features/products/productsApi';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
 import { exportReportToExcel, exportReportToPdf } from '../utils/reportExport';
 import { useAuthStore } from '../store/authStore';
 
@@ -334,7 +335,7 @@ export default function ProductsPage() {
             const company = {
                 name: s.companyName || 'JSS Studio',
                 address: s.address || '',
-                phone: s.phone || '',
+                phone: companyPhones(s),
                 email: s.email || 'jssstudio@gmail.com',
                 logo: s.logoUrl,
             };

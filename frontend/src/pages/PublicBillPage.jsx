@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Printer, CheckCircle2, AlertCircle } from 'lucide-react';
 import { invoicesApi } from '../features/invoices/invoicesApi';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
 import { choosePaperAndPrint } from '../utils/printElement';
 import defaultLogo from '../images/logo.jpg';
 import PackageContents from '../components/print/PackageContents';
@@ -43,7 +44,7 @@ export default function PublicBillPage() {
     const company = {
         name: s.companyName || 'JSS Studio',
         address: s.address || '',
-        phone: s.phone || '',
+        phone: companyPhones(s),
         email: s.email || 'jssstudio@gmail.com',
         taxNumber: s.taxRegistrationNumber || '',
         footer: s.receiptFooterMessage || 'THANK YOU FOR YOUR BUSINESS!\nPLEASE VISIT AGAIN.',

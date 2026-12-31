@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Printer, CheckCircle2, FileText } from 'lucide-react';
 import { paymentsApi } from '../features/payments/paymentsApi';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
 import Button from '../components/ui/Button';
 import { choosePaperAndPrint } from '../utils/printElement';
 import defaultLogo from '../images/logo.jpg';
@@ -42,7 +43,7 @@ export default function PaymentReceiptPage() {
     const company = {
         name: s.companyName || 'JSS Studio',
         address: s.address || '',
-        phone: s.phone || '',
+        phone: companyPhones(s),
         email: s.email || 'jssstudio@gmail.com',
         website: s.website || '',
         taxNumber: s.taxRegistrationNumber || '',

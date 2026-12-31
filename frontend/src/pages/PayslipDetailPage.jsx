@@ -7,6 +7,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import { usePayslip } from '../features/hr/useHr';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
 import { exportReportToPdf } from '../utils/reportExport';
 import { choosePaperAndPrint } from '../utils/printElement';
 import { SYSTEM_CONTACT } from '../utils/systemContact';
@@ -37,7 +38,7 @@ export default function PayslipDetailPage() {
             company: {
                 name: s.companyName || 'JSS Studio',
                 address: s.address || '',
-                phone: s.phone || '',
+                phone: companyPhones(s),
                 email: s.email || '',
                 logo: s.logoUrl,
             },

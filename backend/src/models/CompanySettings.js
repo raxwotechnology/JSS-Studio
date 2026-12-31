@@ -4,6 +4,7 @@ const companySettingsSchema = new mongoose.Schema({
     companyName: { type: String, default: 'JSS Studio', trim: true },
     address: { type: String, default: '', trim: true },
     phone: { type: String, default: '', trim: true },
+    secondaryPhone: { type: String, default: '', trim: true }, // optional; printed after phone
     email: { type: String, default: 'jssstudio@gmail.com', trim: true },
     website: { type: String, trim: true },
     taxRegistrationNumber: { type: String, trim: true },

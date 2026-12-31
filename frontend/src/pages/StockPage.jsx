@@ -16,6 +16,7 @@ import { useStockItems } from '../features/stock/useStock';
 import { stockApi } from '../features/stock/stockApi';
 import { useWarehouses } from '../features/warehouses/useWarehouses';
 import { useCompanySettings } from '../features/settings/useSettings';
+import { companyPhones } from '../utils/companyPhones';
 import { exportReportToExcel, exportReportToPdf } from '../utils/reportExport';
 import { useAuthStore } from '../store/authStore';
 
@@ -183,7 +184,7 @@ export default function StockPage() {
             const company = {
                 name: s.companyName || 'JSS Studio',
                 address: s.address || '',
-                phone: s.phone || '',
+                phone: companyPhones(s),
                 email: s.email || 'jssstudio@gmail.com',
                 logo: s.logoUrl,
             };
